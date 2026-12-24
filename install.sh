@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 APP="$HOME/.local/share/live-sky"
 EXT="$HOME/.local/share/gnome-shell/extensions/live-sky@local"
 
-if ! python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1"); from gi.repository import Gtk, WebKit2' 2>/dev/null; then
+if ! /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1"); from gi.repository import Gtk, WebKit2' 2>/dev/null; then
   echo "Missing packages. Install them, then run this again:"
   echo "  sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
   exit 1
@@ -17,14 +17,25 @@ read -rp "Name of your place (for example Oslo): " NAME
 read -rp "Latitude, south is negative (for example 59.91): " LAT
 read -rp "Longitude, west is negative (for example 10.75): " LON
 mkdir -p "$APP" "$EXT" "$HOME/.config/autostart"
-python3 - "$APP/config.js" "$NAME" "$LAT" "$LON" "$AUTO" <<'PY'
-import json, sys
+/usr/bin/python3 - "$APP/config.js" "$NAME" "$LAT" "$LON" "$AUTO" <<'PY'
+import json, os, sys
+import gi
+gi.require_version("JavaScriptCore", "4.1")
+from gi.repository import JavaScriptCore
 path, name, lat, lon, auto = sys.argv[1:]
 lat, lon = (float(x.replace(",", ".")) for x in (lat, lon))
 if abs(lat) > 90 or abs(lon) > 180:
     sys.exit("Latitude must be within 90 and longitude within 180.")
+config = {}
+if os.path.exists(path):  # keep settings added by hand, such as weather: false
+    js = JavaScriptCore.Context()
+    old = js.evaluate("var window = {};" + open(path).read() + "\n;JSON.stringify(window.CONFIG || {})", -1)
+    if js.get_exception():
+        sys.exit(f"Cannot read your settings in {path}: {js.get_exception().get_message()}. Fix or delete that file, then run this again.")
+    config = json.loads(old.to_string())
+config.update(name=name, lat=lat, lon=lon, auto=auto.lower().startswith("y"))
 with open(path, "w") as f:
-    f.write(f"window.CONFIG = {json.dumps({'name': name, 'lat': lat, 'lon': lon, 'auto': auto.lower().startswith('y')}, ensure_ascii=False)};\n")
+    f.write(f"window.CONFIG = {json.dumps(config, ensure_ascii=False)};\n")
 PY
 cp -r sky.html fetch.py wallpaper.py lib "$APP/"
 cp extension/* "$EXT/"
@@ -36,7 +47,7 @@ Exec=/usr/bin/python3 "$APP/wallpaper.py"
 D
 mkdir -p "$HOME/.local/share/applications"
 (cat "$HOME/.config/autostart/live-sky.desktop"; echo "NoDisplay=true"; echo "X-Geoclue-Reason=To show the sky above you") > "$HOME/.local/share/applications/io.github.arthur_dollinger.LiveSky.desktop"
-python3 - <<'PY'
+/usr/bin/python3 - <<'PY'
 import ast, subprocess
 key = ["org.gnome.shell", "enabled-extensions"]
 now = subprocess.run(["gsettings", "get", *key], capture_output=True, text=True, check=True).stdout

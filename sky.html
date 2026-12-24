@@ -4,7 +4,7 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #04060d; cursor: default; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  aside { position: absolute; bottom: var(--bottom, 36px); width: 290px; padding: 14px 16px; border-radius: 10px; background: rgba(5,9,18,0.72); color: #9fb0cc; font: 13px/1.55 Ubuntu, "Segoe UI", sans-serif; }
+  aside { position: absolute; bottom: var(--bottom, 36px); max-height: calc(100% - var(--bottom, 36px) - 38px); overflow: hidden; width: 290px; padding: 14px 16px; border-radius: 10px; background: rgba(5,9,18,0.72); color: #9fb0cc; font: 13px/1.55 Ubuntu, "Segoe UI", sans-serif; }
   #left { left: 100px; } #right { right: 36px; }
   h1 { margin: 0; font-size: 24px; font-weight: 300; color: #dfe8f8; }
   aside > h2:first-child { margin-top: 0; }
@@ -78,6 +78,7 @@ function locate(track, t, lst) {
   const [az, alt] = horizontal((a[1] + dra * f) * RAD, (a[2] + (b[2] - a[2]) * f) * RAD, lst);
   return { pos: [az, atan2(sin(alt) - 4.2635e-5 / au, cos(alt))], au, lit: a[4] / 100, mag: a[5] };
 }
+const sunAt = t => SKY.planets?.data.Sun && locate(SKY.planets.data.Sun, t, siderealTime(t));
 
 // ---- what you could see ----------------------------------------------------
 const separation = ([a, h], [b, k]) => Math.acos(max(-1, min(1, sin(h) * sin(k) + cos(h) * cos(k) * cos(a - b)))) / RAD;
@@ -268,7 +269,7 @@ function weatherRows(t) {
   const c = clouds.now, words = c < 20 ? "clear" : c < 50 ? "some clouds" : c < 90 ? "mostly cloudy" : "overcast";
   // Clearest hour in the next 24 with the sun at least 12 degrees down, dark enough to photograph stars.
   const dark = clouds.hours.filter(([h]) => {
-    const s = h > t - 1800000 && h < t + 864e5 && SKY.planets && locate(SKY.planets.data.Sun, h, siderealTime(h));
+    const s = h > t - 1800000 && h < t + 864e5 && sunAt(h);
     return s && s.pos[1] < -12 * RAD;
   });
   const best = dark.length ? dark.reduce((a, b) => b[1] < a[1] ? b : a) : null;
@@ -290,12 +291,15 @@ function visibleRows(alt) {
 }
 function drawPanels(t) {
   const d = new Date(t), fmt = o => d.toLocaleString("en-GB", o);
-  const alt = sun ? sun.pos[1] / RAD : 0, phase = alt > 0 ? "Day" : alt > -18 ? "Twilight" : "Night";
+  const alt = sun ? sun.pos[1] / RAD : 0, phase = !sun ? "" : alt > 0 ? "Day" : alt > -18 ? "Twilight" : "Night";
   const moon = bodies.find(b => b.name === "Moon"), up = k => bodies.filter(b => b.kind === k && b.pos[1] > 0).length;
   $("left").innerHTML = `<h1>${esc(PLACE.auto && located ? city || "Your location" : PLACE.name)}</h1>` + line(fmt({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), phase)
+    + (sun ? "" : line("Sun and planets", SKY.planets ? "data is out of date" : "waiting for data"))
     + (moon ? line("Moon", `${Math.round(moon.lit * 100)}% lit, ${moon.pos[1] > 0 ? "up" : "below horizon"}`) : "")
     + (PLACE.auto && !located && missed ? line("Your location", "not found, using this place") : "") + weatherRows(t) + `<h2>${overcast() ? "Behind the clouds, with at least" : "Visible now, with at least"}</h2><div class="see">${visibleRows(alt)}</div><h2>Above you now</h2>` + line("Satellites", sats.filter(s => s.a?.pos[1] > 0).length, COLOR.sat)
     + line("Deep-space missions", up("mission"), COLOR.mission) + line("Close asteroids", up("asteroid"), COLOR.asteroid);
+  const see = $("left").querySelector(".see"); // on short screens, drop the last rows of the list
+  while ($("left").scrollHeight > $("left").clientHeight && see.children.length > 3) see.lastChild.remove();
   const near = (SKY.asteroids?.data ?? []).filter(a => a.t > t).sort((a, b) => a.t - b.t).slice(0, 5);
   const talk = Object.values(Object.fromEntries(antennas.map(c => [c.craft, c]))).slice(0, 7);
   $("left").className = overcast() ? "overcast" : "";
@@ -309,11 +313,12 @@ function drawPanels(t) {
 function resize() {
   const k = devicePixelRatio; W = innerWidth; H = innerHeight;
   for (const g of [back, front]) { g.canvas.width = W * k; g.canvas.height = H * k; g.setTransform(k, 0, 0, k, 0, 0); }
-  CX = W / 2; CY = H / 2 + 14; R = min(W, H) / 2 - 50; lastBack = 0;
+  CX = W / 2; CY = H / 2 + 14; R = max(1, min(W, H) / 2 - 50); lastBack = 0;
 }
 let lastBack = 0, lastSecond = 0;
 function tick() {
   const t = now(), second = Math.floor(t / 1000) * 1000;
+  if (t < lastBack) setPlace({}); // the clock was set back: draw everything again
   if (t - lastBack > 10000) { drawBack(t); lastBack = t; }
   if (second !== lastSecond) { stepSatellites(second); lastSecond = second; if (second % 10000 === 0 || !$("left").innerHTML) drawPanels(t); }
   drawFront(t);
@@ -323,7 +328,7 @@ let antennas = [], located = null, city = "", weatherTimer = 0, weatherPlace = "
 function setPlace(changes) {
   for (const [key, value] of Object.entries(changes)) {
     if (value == null) continue;
-    if (key === "name" || key === "data") { PLACE[key] = value; continue; }
+    if (key === "name") { PLACE[key] = value; continue; }
     if (key === "auto" || key === "weather") {
       PLACE[key] = value === true || value === "true";
       if (key === "auto" && PLACE.auto) findLocation();
@@ -379,10 +384,16 @@ async function loadWeather() {
 }
 
 function useData(sky) { window.SKY = sky; loadSatellites(); setPlace({}); }
+let dataWait = 30000;
+function nextLoad() { // soon while there is no current data, waiting longer each time; every 30 minutes once there is
+  const current = sunAt(now());
+  setTimeout(loadData, current ? 1800000 : dataWait);
+  dataWait = current ? 30000 : min(dataWait * 2, 1800000);
+}
 function loadData() {
-  if (/^https?:/.test(PLACE.data)) return fetch(PLACE.data, { cache: "no-cache" }).then(r => r.json()).then(useData).catch(() => {});
-  const s = document.createElement("script"); s.src = PLACE.data + "?" + Date.now(); // local pages cannot use fetch
-  s.onload = () => { s.remove(); useData(window.SKY); }; s.onerror = () => s.remove(); document.head.append(s);
+  if (/^https?:/.test(PLACE.data)) return fetch(PLACE.data, { cache: "no-cache" }).then(r => r.json()).then(useData).catch(() => {}).then(nextLoad);
+  const s = document.createElement("script"); s.src = "data.js?" + Date.now(); // local pages cannot use fetch
+  s.onload = () => { s.remove(); useData(window.SKY); nextLoad(); }; s.onerror = () => { s.remove(); nextLoad(); }; document.head.append(s);
 }
 async function loadAntennas() { // NASA's Deep Space Network, live
   try {
@@ -398,9 +409,9 @@ async function loadAntennas() { // NASA's Deep Space Network, live
 }
 
 addEventListener("resize", resize);
-setPlace(Object.fromEntries(["name", "lat", "lon", "data", "faintest", "auto", "weather"].map(k => [k, params.get(k)])));
+setPlace(Object.fromEntries(["name", "lat", "lon", "faintest", "auto", "weather"].map(k => [k, params.get(k)])));
 resize(); tick(); setInterval(tick, 1000 / FPS);
-loadData(); setInterval(loadData, 1800000);
+loadData();
 loadAntennas(); setInterval(loadAntennas, 600000);
 setInterval(loadWeather, 1800000);
 if (PLACE.auto) findLocation();

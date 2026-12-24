@@ -18,10 +18,10 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
-    env:
-      SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
     steps:
       - uses: actions/checkout@v4
+      - name: Find the site's address
+        run: echo "SITE=https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}" >> "$GITHUB_ENV"
       - name: Start from the last published data
         run: curl -sfL "$SITE/cache.json" -o cache.json || rm -f cache.json
       - run: python3 fetch.py

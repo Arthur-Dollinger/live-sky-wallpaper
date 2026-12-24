@@ -41,16 +41,20 @@ def horizons(target):
     return rows
 
 
-def bodies(names):
-    out = {}
+def bodies(names, old):
+    """Tracks by name, and whether all are new. A body that fails keeps its old track."""
+    out, complete = dict(old), True
     for target, name in names.items():
+        if old.get(name) and old[name][0][0] / 1000 > time.time() - 6 * HOUR:
+            continue  # loaded a moment ago; only the failed ones are being retried
         try:
             out[name] = horizons(target)
         except Exception as e:
+            complete = False
             print(name, e, flush=True)
     if not out:
         raise RuntimeError("no body could be loaded")
-    return out
+    return out, complete
 
 
 def asteroids():
@@ -74,22 +78,30 @@ def satellites():
     out = {}
     for group in ("visual", "stations"):
         lines = get("https://celestrak.org/NORAD/elements/gp.php", GROUP=group, FORMAT="tle").splitlines()
+        if len(lines) < 3:  # CelesTrak sends some errors as plain text
+            raise ValueError(f"CelesTrak {group}: {' '.join(lines)[:200]}")
         for name, a, b in zip(lines[::3], lines[1::3], lines[2::3]):
+            if not (a.startswith("1 ") and b.startswith("2 ")):
+                raise ValueError(f"CelesTrak {group}: unexpected reply {name[:200]}")
             out[a[2:7]] = [name.strip(), a.strip(), b.strip(), group]
     return list(out.values())
 
 
-SOURCES = {"planets": (24 * HOUR, lambda: bodies(PLANETS)), "missions": (24 * HOUR, lambda: bodies(MISSIONS)),
-           "asteroids": (12 * HOUR, asteroids), "satellites": (6 * HOUR, satellites)}
+SOURCES = {"planets": (24 * HOUR, lambda old: bodies(PLANETS, old)), "missions": (24 * HOUR, lambda old: bodies(MISSIONS, old)),
+           "asteroids": (12 * HOUR, lambda old: (asteroids(), True)), "satellites": (6 * HOUR, lambda old: (satellites(), True))}
 
 
 def refresh():
-    cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    try:
+        cache = json.loads(CACHE.read_text())
+    except (OSError, ValueError):  # missing or damaged: start again
+        cache = {}
     for key, (max_age, load) in SOURCES.items():
         if time.time() - cache.get(key, {}).get("at", 0) < max_age:
             continue
         try:
-            cache[key] = {"at": time.time(), "data": load()}
+            data, complete = load(cache.get(key, {}).get("data", {}))
+            cache[key] = {"at": time.time() if complete else 0, "data": data}  # 0: try again next time
         except Exception as e:  # offline or refused: keep the previous copy
             print(key, e, flush=True)
     for path, text in ((CACHE, json.dumps(cache)), (DIR / "data.js", f"window.SKY={json.dumps(cache)};")):

@@ -42,6 +42,22 @@ def remember_location(_content, result):
         WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
 
 
+def crashed(view, _reason):
+    # Reload after 2, 4, 8... seconds, and give up after five crashes within ten minutes.
+    now = time.monotonic()
+    view.crashes = [t for t in getattr(view, "crashes", []) if now - t < 600] + [now]
+    if len(view.crashes) > 5:
+        print("The sky page keeps crashing; not reloading it again.", flush=True)
+    else:
+        GLib.timeout_add_seconds(2 ** len(view.crashes), reload, view)
+
+
+def reload(view):
+    if any(win.get_child() is view for win in windows):  # not replaced since by a screen change
+        view.load_uri(PAGE)
+    return False
+
+
 def build(*_):
     while windows:
         windows.pop().destroy()
@@ -56,7 +72,7 @@ def build(*_):
         view.connect("decide-policy", only_the_sky)
         view.connect("permission-request", permission)
         view.drag_dest_unset()
-        view.connect("web-process-terminated", lambda v, _reason: v.load_uri(PAGE))
+        view.connect("web-process-terminated", crashed)
         view.load_uri(PAGE)
         win.add(view)
         win.set_default_size(area.width, area.height)
@@ -84,7 +100,10 @@ def rebuild():
 
 def keep_fresh():
     while True:
-        fetch.refresh()
+        try:
+            fetch.refresh()
+        except Exception as e:  # a full disk, for example: try again later
+            print("refresh", e, flush=True)
         time.sleep(600)
 
 
