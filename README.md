@@ -103,6 +103,7 @@ The translations were written by Claude and have not all been checked by native 
 - You can type a location instead and never share your device's location.
 - Your position in the sky is calculated on your computer. Nothing about your location goes to NASA, CelesTrak or this project.
 - The city name in the panel is the nearest city in a list that comes with the wallpaper, so it is looked up on your computer. Without GPS or known Wi-Fi networks, your device may only know your position to within 25 km or so, and a neighbouring city can appear. Type your location if that happens.
+- For a place you type, the clock shows that city's time. The time zone comes with the cloud data, so with clouds turned off or no internet it shows your computer's time. If Live Sky uses your device's location, it always shows your computer's time.
 - For cloud cover, the location is rounded to about 10 km and sent to [Open-Meteo](https://open-meteo.com/) every half hour. Turn this off under **Customise** in Lively, or by adding `weather: false` to `~/.local/share/live-sky/config.js` on Ubuntu.
 
 ## Updates

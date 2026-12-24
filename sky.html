@@ -45,6 +45,8 @@ const LANGS = ["auto", "en", "pt", "es", "fr", "de", "it"]; // in the order of L
 let WORDS = {};
 const tr = (text, ...values) => (WORDS[text] ?? text).replace(/\{(\d)\}/g, (_, i) => values[i]);
 const locale = () => WORDS.locale ?? "en-GB";
+let zone; // time zone of the typed place, once known; the device's own location uses the computer's clock
+const when = (t, o) => new Date(t).toLocaleString(locale(), { ...o, timeZone: PLACE.auto && located ? undefined : zone });
 const $ = id => document.getElementById(id);
 const start = +params.get("t"), offset = start ? start - Date.now() : 0; // ?t=<unix ms> previews another moment
 const now = () => Date.now() + offset;
@@ -280,7 +282,7 @@ function weatherRows(t) {
   });
   const best = dark.length ? dark.reduce((a, b) => b[1] < a[1] ? b : a) : null;
   return `<h2>${esc(tr("Sky conditions"))}</h2>` + line(tr("Clouds now"), `${c}%, ${tr(words)}`)
-    + (best ? line(tr("Clearest dark hour"), tr("{0}, {1}% clouds", new Date(best[0]).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }), best[1])) : "");
+    + (best ? line(tr("Clearest dark hour"), tr("{0}, {1}% clouds", when(best[0], { hour: "2-digit", minute: "2-digit" }), best[1])) : "");
 }
 // One row per object: planets and stations first, then the brightest named stars, then a summary of the rest.
 function visibleRows(alt) {
@@ -296,7 +298,7 @@ function visibleRows(alt) {
   return rows.join("") || line(tr("Nothing up to 70 mm"));
 }
 function drawPanels(t) {
-  const d = new Date(t), fmt = o => d.toLocaleString(locale(), o);
+  const fmt = o => when(t, o);
   const alt = sun ? sun.pos[1] / RAD : 0, phase = !sun ? "" : alt > 0 ? "Day" : alt > -18 ? "Twilight" : "Night";
   const moon = bodies.find(b => b.name === "Moon"), up = k => bodies.filter(b => b.kind === k && b.pos[1] > 0).length;
   $("left").innerHTML = `<h1><span>${esc(PLACE.auto && located ? city || tr("Your location") : PLACE.name)}</span><span>${fmt({ hour: "2-digit", minute: "2-digit" })}</span></h1>` + line(fmt({ weekday: WORDS.locale ? "short" : "long", day: "numeric", month: "long" }), tr(phase))
@@ -310,7 +312,7 @@ function drawPanels(t) {
   const talk = Object.values(Object.fromEntries(antennas.map(c => [c.craft, c]))).slice(0, 7);
   $("left").className = overcast() ? "overcast" : "";
   $("right").innerHTML = (near.length ? `<h2>${esc(tr("Asteroids passing Earth"))}</h2>` + near.map(a => line(a.name,
-      tr("{0}, {1}× Moon", new Date(a.t).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+      tr("{0}, {1}× Moon", when(a.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
         (a.au * 389.17).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })))).join("") : "")
     + (talk.length ? `<h2>${esc(tr("Talking to NASA's antennas"))}</h2>` + talk.map(c => line(CRAFT[c.craft] ?? c.craft, c.station)).join("") : "");
   panels = ["left", "right"].map(id => $(id).getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]);
@@ -353,7 +355,7 @@ function setPlace(changes) {
   for (const s of sats) { s.trail = []; s.b = null; }
   if (!PLACE.weather) clouds = null;
   const spot = PLACE.weather ? `latitude=${here.lat.toFixed(1)}&longitude=${here.lon.toFixed(1)}` : "";
-  if (spot !== weatherPlace) { weatherPlace = spot; clouds = null; clearTimeout(weatherTimer); weatherTimer = setTimeout(loadWeather, 2500); } // wait until typing stops
+  if (spot !== weatherPlace) { weatherPlace = spot; clouds = null; zone = undefined; clearTimeout(weatherTimer); weatherTimer = setTimeout(loadWeather, 2500); } // wait until typing stops
   lastBack = lastSecond = 0; $("left").innerHTML = "";
 }
 window.livelyPropertyListener = (key, value) => setPlace({ [key]: value }); // Lively Wallpaper's settings panel
@@ -385,9 +387,10 @@ async function loadWeather() {
   if (!weatherPlace) return;
   const spot = weatherPlace;
   try {
-    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?${spot}&current=cloud_cover&hourly=cloud_cover&forecast_days=3&timeformat=unixtime`)).json();
+    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?${spot}&current=cloud_cover&hourly=cloud_cover&forecast_days=3&timeformat=unixtime&timezone=auto`)).json();
     if (spot !== weatherPlace) return;
     clouds = { now: w.current.cloud_cover, hours: w.hourly.time.map((h, i) => [h * 1000, w.hourly.cloud_cover[i]]) };
+    try { new Intl.DateTimeFormat("en", { timeZone: w.timezone }); zone = w.timezone; } catch {} // unknown name: keep the computer's time
   } catch { clouds = null; } // offline: say nothing about the weather
   $("left").innerHTML = "";
 }
