@@ -52,7 +52,39 @@ The page has been tested in Chromium, but not yet inside Lively on a Windows 11 
 
 ## Set up on a Mac
 
-There is nothing to download from here. [Plash](https://sindresorhus.com/plash), a free app, shows the browser version as your wallpaper. The current Plash needs macOS 26.4 or later; its page also has older versions for older Macs.
+There are two ways. The **Live Sky app** finds your location by itself, covers every screen and starts when you log in, but you install it from the Terminal. **Plash** is an app from the App Store that shows the browser version.
+
+### The Live Sky app
+
+It is built on your Mac by the installer, so there is no app to download. It needs macOS 12 or later.
+
+1. Open **Terminal** and install Apple's free command line tools, if you don't have them:
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. When that has finished, download and install Live Sky:
+
+   ```bash
+   git clone https://github.com/Arthur-Dollinger/live-sky-wallpaper.git
+   cd live-sky-wallpaper
+   ./mac/install.sh
+   ```
+
+3. Answer the questions. You can let it use your Mac's location, and you type a place as a fallback. If macOS asks, allow Live Sky to use your location.
+
+**To update:** run `git pull` and then `./mac/install.sh` in the same folder. macOS may ask for your location again.
+
+**To change your location:** run `./mac/install.sh` again.
+
+**To remove:** run `./mac/uninstall.sh`.
+
+The app has been tested on macOS 15, on Intel and Apple silicon, using GitHub's test machines. Finding a real location has not been tested yet. Please open an issue if something is off.
+
+### With Plash instead
+
+[Plash](https://sindresorhus.com/plash), a free app, shows the browser version as your wallpaper. The current Plash needs macOS 26.4 or later; its page also has older versions for older Macs.
 
 1. Install **Plash** and open it. It appears in the menu bar.
 2. Add a website in Plash with this address, changed to your place:
@@ -111,7 +143,7 @@ In Google Maps, right-click your place: the first number is the latitude and the
 
 ## Languages
 
-English, Portuguese, Spanish, French, German and Italian. Live Sky follows your system language. To choose another, use **Customise** in Lively, answer the installer's question on Linux, or add `&lang=pt` to the address in your browser or in Plash.
+English, Portuguese, Spanish, French, German and Italian. Live Sky follows your system language. To choose another, use **Customise** in Lively, answer the installer's question on Linux or a Mac, or add `&lang=pt` to the address in your browser or in Plash.
 
 The translations were written by Claude and have not all been checked by native speakers. Corrections are welcome in [lib/languages.js](lib/languages.js).
 
@@ -127,11 +159,11 @@ The translations were written by Claude and have not all been checked by native 
 - Your position in the sky is calculated on your computer. Nothing about your location goes to NASA, CelesTrak or this project.
 - The city name in the panel is the nearest city in a list that comes with the wallpaper, so it is looked up on your computer. Without GPS or known Wi-Fi networks, your device may only know your position to within 25 km or so, and a neighbouring city can appear. Type your location if that happens.
 - For a place you type, the clock shows that city's time. The time zone comes with the cloud data, so with clouds turned off or no internet it shows your computer's time. If Live Sky uses your device's location, it always shows your computer's time.
-- For cloud cover, the location is rounded to about 10 km and sent to [Open-Meteo](https://open-meteo.com/) every half hour. Turn this off under **Customise** in Lively, or by adding `weather: false` to `~/.local/share/live-sky/config.js` on Ubuntu.
+- For cloud cover, the location is rounded to about 10 km and sent to [Open-Meteo](https://open-meteo.com/) every half hour. Turn this off under **Customise** in Lively, or by adding `weather: false` to `config.js` in `~/.local/share/live-sky/` on Ubuntu or `~/Library/Application Support/live-sky/` on a Mac.
 
 ## Updates
 
-- The Windows version and the demo download sky data that this repository refreshes every six hours. The Ubuntu version downloads it from the sources below.
+- The Windows version, the Mac app and the demo download sky data that this repository refreshes every six hours. The Ubuntu version downloads it from the sources below.
 
 ## Data and credits
 
