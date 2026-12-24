@@ -4,12 +4,16 @@ from pathlib import Path
 os.environ["GDK_BACKEND"] = "x11"
 import gi
 gi.require_version("Gdk", "3.0"); gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1")
-from gi.repository import Gdk, GLib, Gtk, WebKit2
+from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
 import fetch
 
-GLib.set_prgname("live-sky")  # the name Ubuntu shows when it asks about location access
+# Ubuntu only allows location access to programs whose id matches an installed .desktop file.
+APP_ID = "io.github.arthur_dollinger.LiveSky"
+GLib.set_prgname(APP_ID)
+Gio.Application.set_default(Gio.Application(application_id=APP_ID))
 PAGE = (Path(__file__).parent / "sky.html").as_uri()
 windows = []
+content = WebKit2.UserContentManager()
 pending = 0
 
 
@@ -31,6 +35,13 @@ def permission(_view, request):
     return True
 
 
+def remember_location(_content, result):
+    # Pages rebuilt after a screen change or a crash get this position instead of asking again. It is never saved.
+    content.remove_all_scripts()
+    content.add_script(WebKit2.UserScript.new(f"window.LOCATED = {result.get_js_value().to_string()};",
+        WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+
+
 def build(*_):
     while windows:
         windows.pop().destroy()
@@ -39,7 +50,7 @@ def build(*_):
         area = display.get_monitor(i).get_geometry()
         win = Gtk.Window(title="Live Sky", type_hint=Gdk.WindowTypeHint.DESKTOP, decorated=False,
                          skip_taskbar_hint=True, skip_pager_hint=True, accept_focus=False)
-        view = WebKit2.WebView()
+        view = WebKit2.WebView(user_content_manager=content)
         view.set_background_color(Gdk.RGBA(0.016, 0.024, 0.05, 1))
         view.connect("context-menu", lambda *_: True)
         view.connect("decide-policy", only_the_sky)
@@ -78,6 +89,8 @@ def keep_fresh():
 
 
 threading.Thread(target=keep_fresh, daemon=True).start()
+content.register_script_message_handler("located")
+content.connect("script-message-received::located", remember_location)
 screen = Gdk.Screen.get_default()
 screen.connect("monitors-changed", screens_changed)
 screen.connect("size-changed", screens_changed)

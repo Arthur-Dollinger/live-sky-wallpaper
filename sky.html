@@ -346,9 +346,11 @@ window.livelyPropertyListener = (key, value) => setPlace({ [key]: value }); // L
 
 let asked = false;
 function findLocation() {
-  if (asked || !navigator.geolocation) return;
+  if (window.LOCATED && !located) { located = window.LOCATED; setPlace({}); } // already found since the wallpaper started
+  if (asked || located || !navigator.geolocation) return;
   asked = true; // once per start; denied or unavailable means the typed location stays
-  navigator.geolocation.getCurrentPosition(p => { located = { lat: p.coords.latitude, lon: p.coords.longitude }; setPlace({}); },
+  navigator.geolocation.getCurrentPosition(p => { located = { lat: p.coords.latitude, lon: p.coords.longitude }; setPlace({});
+      window.webkit?.messageHandlers?.located?.postMessage(JSON.stringify(located)); },
     () => {}, { timeout: 60000, maximumAge: Infinity });
 }
 async function loadWeather() {

@@ -35,7 +35,7 @@ Name=Live Sky wallpaper
 Exec=/usr/bin/python3 "$APP/wallpaper.py"
 D
 mkdir -p "$HOME/.local/share/applications"
-(cat "$HOME/.config/autostart/live-sky.desktop"; echo "NoDisplay=true") > "$HOME/.local/share/applications/live-sky.desktop"
+(cat "$HOME/.config/autostart/live-sky.desktop"; echo "NoDisplay=true"; echo "X-Geoclue-Reason=To show the sky above you") > "$HOME/.local/share/applications/io.github.arthur_dollinger.LiveSky.desktop"
 python3 - <<'PY'
 import ast, subprocess
 key = ["org.gnome.shell", "enabled-extensions"]

@@ -20,32 +20,57 @@ The circle is the sky above you, with north at the top and east on the left, as 
 
 ![Daytime sky](images/day.jpg)
 
-## Windows 11
+## Set up on Windows 11
 
-Uses [Lively Wallpaper](https://github.com/rocksdanister/lively), which is free and open source.
+There is no .exe to run. Live Sky is a wallpaper package (a zip) for [Lively Wallpaper](https://github.com/rocksdanister/lively), a free, open-source app that shows web pages as wallpapers.
 
-1. Install Lively Wallpaper from the Microsoft Store or its GitHub page.
-2. Download `live-sky-windows.zip` from [Releases](https://github.com/Arthur-Dollinger/live-sky-wallpaper/releases/latest).
-3. Drag the zip into the Lively window. Don't unzip it.
-4. If Windows asks about location access, allow it. Otherwise, right-click the wallpaper in Lively, choose **Customise**, and enter your place, latitude and longitude.
+1. Install **Lively Wallpaper** from the Microsoft Store or from its [GitHub page](https://github.com/rocksdanister/lively/releases/latest), and open it.
+2. Download **`live-sky-windows.zip`** from [Releases](https://github.com/Arthur-Dollinger/live-sky-wallpaper/releases/latest). Don't unzip it.
+3. Drag the zip into the Lively window, then click **Live Sky** in the library to use it.
+4. Set your location. If Windows or Lively asks for location access, allow it. If the panel still says "Greenwich", right-click Live Sky in Lively, choose **Customise**, and type your place, latitude and longitude.
+5. To have it every day, turn on starting with Windows in Lively's settings.
+
+**To update:** download the new zip, delete Live Sky from Lively's library, and drag the new zip in.
+
+**To remove:** delete Live Sky from Lively's library.
 
 The page has been tested in Chromium, but not yet inside Lively on a Windows 11 PC. Please open an issue if something is off.
 
-## Ubuntu
+## Set up on Linux
 
-Tested on Ubuntu 26.04 with GNOME 50 on Wayland.
+Tested on Ubuntu 26.04 with GNOME 50 on Wayland. Other GNOME versions and desktops are not supported yet.
 
-```bash
-git clone https://github.com/Arthur-Dollinger/live-sky-wallpaper.git
-cd live-sky-wallpaper
-./install.sh
-```
+1. Install what it needs:
 
-The installer asks whether to use your computer's location or one you type.
+   ```bash
+   sudo apt install git python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+   ```
 
-Log out and back in to start it. **Super+F11** hides or shows the desktop icons. Run `./install.sh` again to change your location, or `./uninstall.sh` to remove it.
+2. Download and install Live Sky:
+
+   ```bash
+   git clone https://github.com/Arthur-Dollinger/live-sky-wallpaper.git
+   cd live-sky-wallpaper
+   ./install.sh
+   ```
+
+3. Answer the questions. You can let it use your computer's location, and you type a place as a fallback.
+4. If you chose your computer's location, turn it on under **Settings > Privacy & Security > Location**.
+5. Log out and back in. If Ubuntu asks to allow location access for Live Sky wallpaper, choose **Grant Access**.
+
+**Super+F11** hides or shows the desktop icons.
+
+**To update:** run `git pull` and then `./install.sh` in the same folder, and log out and back in.
+
+**To change your location:** run `./install.sh` again, and log out and back in.
+
+**To remove:** run `./uninstall.sh`.
 
 A small GNOME extension is included because GNOME has no built-in support for live wallpapers. It keeps the sky behind your desktop icons. The Activities overview and lock screen still show your normal wallpaper.
+
+### Finding your latitude and longitude
+
+In Google Maps, right-click your place: the first number is the latitude and the second is the longitude.
 
 ## Good to know
 
