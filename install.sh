@@ -16,13 +16,16 @@ echo "Now type your location. It is also used whenever the computer cannot find 
 read -rp "Name of your place (for example Oslo): " NAME
 read -rp "Latitude, south is negative (for example 59.91): " LAT
 read -rp "Longitude, west is negative (for example 10.75): " LON
+read -rp "Language: en, pt, es, fr, de or it (press Enter for the system language): " LANGUAGE_CODE
 mkdir -p "$APP" "$EXT" "$HOME/.config/autostart"
-/usr/bin/python3 - "$APP/config.js" "$NAME" "$LAT" "$LON" "$AUTO" <<'PY'
+/usr/bin/python3 - "$APP/config.js" "$NAME" "$LAT" "$LON" "$AUTO" "$LANGUAGE_CODE" <<'PY'
 import json, os, sys
 import gi
 gi.require_version("JavaScriptCore", "4.1")
 from gi.repository import JavaScriptCore
-path, name, lat, lon, auto = sys.argv[1:]
+path, name, lat, lon, auto, lang = sys.argv[1:]
+if lang.strip().lower() not in ("", "en", "pt", "es", "fr", "de", "it"):
+    sys.exit("The language must be en, pt, es, fr, de or it.")
 lat, lon = (float(x.replace(",", ".")) for x in (lat, lon))
 if abs(lat) > 90 or abs(lon) > 180:
     sys.exit("Latitude must be within 90 and longitude within 180.")
@@ -33,7 +36,7 @@ if os.path.exists(path):  # keep settings added by hand, such as weather: false
     if js.get_exception():
         sys.exit(f"Cannot read your settings in {path}: {js.get_exception().get_message()}. Fix or delete that file, then run this again.")
     config = json.loads(old.to_string())
-config.update(name=name, lat=lat, lon=lon, auto=auto.lower().startswith("y"))
+config.update(name=name, lat=lat, lon=lon, auto=auto.lower().startswith("y"), lang=lang.strip().lower() or "auto")
 with open(path, "w") as f:
     f.write(f"window.CONFIG = {json.dumps(config, ensure_ascii=False)};\n")
 PY

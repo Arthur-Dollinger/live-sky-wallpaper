@@ -1,4 +1,5 @@
 {
+  "lang": {"type": "dropdown", "text": "Language", "value": 0, "items": ["Same as Windows", "English", "Português", "Español", "Français", "Deutsch", "Italiano"]},
   "auto": {"type": "checkbox", "text": "Use my device's location (checked once at start)", "value": true},
   "label1": {"type": "label", "value": "Used when the device location is off or not available:"},
   "name": {"type": "textbox", "text": "Place name", "value": "Greenwich"},

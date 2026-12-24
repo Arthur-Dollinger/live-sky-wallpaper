@@ -72,6 +72,12 @@ A small GNOME extension is included because GNOME has no built-in support for li
 
 In Google Maps, right-click your place: the first number is the latitude and the second is the longitude.
 
+## Languages
+
+English, Portuguese, Spanish, French, German and Italian. Live Sky follows your system language. To choose another, use **Customise** in Lively, answer the installer's question on Linux, or add `&lang=pt` to the demo's address.
+
+The translations were written by Claude and have not all been checked by native speakers. Corrections are welcome in [lib/languages.js](lib/languages.js).
+
 ## Good to know
 
 - **Never point binoculars or a telescope at the Sun** without a proper solar filter on the front. In daytime, nothing within 15° of the Sun is suggested.
