@@ -4,7 +4,7 @@ An animated wallpaper that shows the real sky over your location, day and night,
 
 ![Night sky](images/night.jpg)
 
-**[Try it in your browser](https://arthur-dollinger.github.io/live-sky/?name=Oslo&lat=59.91&lon=10.75)**. Change the place in the address.
+**[Try it in your browser](https://arthur-dollinger.github.io/live-sky-wallpaper/?name=Oslo&lat=59.91&lon=10.75)**. Change the place in the address.
 
 ## What it shows
 
@@ -25,7 +25,7 @@ The circle is the sky above you, with north at the top and east on the left, as 
 Uses [Lively Wallpaper](https://github.com/rocksdanister/lively), which is free and open source.
 
 1. Install Lively Wallpaper from the Microsoft Store or its GitHub page.
-2. Download `live-sky-windows.zip` from [Releases](https://github.com/Arthur-Dollinger/live-sky/releases/latest).
+2. Download `live-sky-windows.zip` from [Releases](https://github.com/Arthur-Dollinger/live-sky-wallpaper/releases/latest).
 3. Drag the zip into the Lively window. Don't unzip it.
 4. If Windows asks about location access, allow it. Otherwise, right-click the wallpaper in Lively, choose **Customise**, and enter your place, latitude and longitude.
 
@@ -36,8 +36,8 @@ The page has been tested in Chromium, but not yet inside Lively on a Windows 11 
 Tested on Ubuntu 26.04 with GNOME 50 on Wayland.
 
 ```bash
-git clone https://github.com/Arthur-Dollinger/live-sky.git
-cd live-sky
+git clone https://github.com/Arthur-Dollinger/live-sky-wallpaper.git
+cd live-sky-wallpaper
 ./install.sh
 ```
 
