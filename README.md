@@ -79,9 +79,10 @@ In Google Maps, right-click your place: the first number is the latitude and the
 
 ## Your location
 
-- If you allow it, the wallpaper asks your device for its location **once, when it starts**. It doesn't track you, and it doesn't ask again until the next start.
+- If you allow it, the wallpaper asks your device for its location **once, when it starts**. Once it has found you, it doesn't ask again until the next start. If your device can't find a position, the panel says so, and it tries again every couple of minutes.
 - You can type a location instead and never share your device's location.
 - Your position in the sky is calculated on your computer. Nothing about your location goes to NASA, CelesTrak or this project.
+- The city name in the panel is the nearest city in a list that comes with the wallpaper, so it is looked up on your computer. Without GPS or known Wi-Fi networks, your device may only know your position to within 25 km or so, and a neighbouring city can appear. Type your location if that happens.
 - For cloud cover, the location is rounded to about 10 km and sent to [Open-Meteo](https://open-meteo.com/) every half hour. Turn this off under **Customise** in Lively, or by adding `weather: false` to `~/.local/share/live-sky/config.js` on Ubuntu.
 
 ## Updates
@@ -94,6 +95,7 @@ In Google Maps, right-click your place: the first number is the latitude and the
 - Antenna activity: [NASA Deep Space Network Now](https://eyes.nasa.gov/apps/dsn-now/)
 - Satellite orbits: [CelesTrak](https://celestrak.org/)
 - Cloud cover: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use)
+- City names: [GeoNames](https://www.geonames.org/) (CC BY 4.0)
 - Star, constellation and Milky Way data: [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD 3-Clause)
 - Satellite calculations: [satellite.js](https://github.com/shashwatak/satellite-js) (MIT)
 

@@ -28,7 +28,7 @@ const PLACE = { name: "Greenwich", lat: 51.4779, lon: 0,
   auto: false, // ask the device for its location, once, when the wallpaper starts
   weather: true, // cloud cover from Open-Meteo, asked for with the location rounded to about 10 km
   data: "data.js", panelBottom: 36, ...window.CONFIG };
-const FPS = 10, TRAIL = 100;
+const FPS = 5, TRAIL = 100;
 
 const { sin, cos, asin, atan2, sqrt, PI, min, max } = Math, RAD = PI / 180, TAU = 2 * PI;
 let LAT, LON, GD, EYE_LIMIT;
@@ -292,9 +292,9 @@ function drawPanels(t) {
   const d = new Date(t), fmt = o => d.toLocaleString("en-GB", o);
   const alt = sun ? sun.pos[1] / RAD : 0, phase = alt > 0 ? "Day" : alt > -18 ? "Twilight" : "Night";
   const moon = bodies.find(b => b.name === "Moon"), up = k => bodies.filter(b => b.kind === k && b.pos[1] > 0).length;
-  $("left").innerHTML = `<h1>${esc(PLACE.auto && located ? "Your location" : PLACE.name)}</h1>` + line(fmt({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), phase)
+  $("left").innerHTML = `<h1>${esc(PLACE.auto && located ? city || "Your location" : PLACE.name)}</h1>` + line(fmt({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), phase)
     + (moon ? line("Moon", `${Math.round(moon.lit * 100)}% lit, ${moon.pos[1] > 0 ? "up" : "below horizon"}`) : "")
-    + weatherRows(t) + `<h2>${overcast() ? "Behind the clouds, with at least" : "Visible now, with at least"}</h2><div class="see">${visibleRows(alt)}</div><h2>Above you now</h2>` + line("Satellites", sats.filter(s => s.a?.pos[1] > 0).length, COLOR.sat)
+    + (PLACE.auto && !located && missed ? line("Your location", "not found, using this place") : "") + weatherRows(t) + `<h2>${overcast() ? "Behind the clouds, with at least" : "Visible now, with at least"}</h2><div class="see">${visibleRows(alt)}</div><h2>Above you now</h2>` + line("Satellites", sats.filter(s => s.a?.pos[1] > 0).length, COLOR.sat)
     + line("Deep-space missions", up("mission"), COLOR.mission) + line("Close asteroids", up("asteroid"), COLOR.asteroid);
   const near = (SKY.asteroids?.data ?? []).filter(a => a.t > t).sort((a, b) => a.t - b.t).slice(0, 5);
   const talk = Object.values(Object.fromEntries(antennas.map(c => [c.craft, c]))).slice(0, 7);
@@ -319,7 +319,7 @@ function tick() {
   drawFront(t);
 }
 window.SKY = {};
-let antennas = [], located = null, weatherTimer = 0, weatherPlace = "";
+let antennas = [], located = null, city = "", weatherTimer = 0, weatherPlace = "";
 function setPlace(changes) {
   for (const [key, value] of Object.entries(changes)) {
     if (value == null) continue;
@@ -344,14 +344,28 @@ function setPlace(changes) {
 }
 window.livelyPropertyListener = (key, value) => setPlace({ [key]: value }); // Lively Wallpaper's settings panel
 
-let asked = false;
+let asked = false, missed = false;
+function nameCity() { // nearest city from a list on this computer, so the position is not sent anywhere
+  const list = document.createElement("script");
+  list.src = "lib/cities.js";
+  list.onload = () => {
+    let best = 100; // km; further from any city than this, keep "Your location"
+    for (let i = 0; i < CITIES.length; i += 3) {
+      const dLon = (CITIES[i + 2] - located.lon + 540) % 360 - 180;
+      const km = 111.2 * Math.hypot(CITIES[i + 1] - located.lat, dLon * cos(located.lat * RAD));
+      if (km < best) { best = km; city = CITIES[i]; }
+    }
+    delete window.CITIES;
+  };
+  document.head.append(list);
+}
 function findLocation() {
-  if (window.LOCATED && !located) { located = window.LOCATED; setPlace({}); } // already found since the wallpaper started
+  if (window.LOCATED && !located) { located = window.LOCATED; setPlace({}); nameCity(); } // already found since the wallpaper started
   if (asked || located || !navigator.geolocation) return;
-  asked = true; // once per start; denied or unavailable means the typed location stays
-  navigator.geolocation.getCurrentPosition(p => { located = { lat: p.coords.latitude, lon: p.coords.longitude }; setPlace({});
+  asked = true; // once per start; until it is found, the typed location is used and it tries again every two minutes
+  navigator.geolocation.getCurrentPosition(p => { located = { lat: p.coords.latitude, lon: p.coords.longitude }; setPlace({}); nameCity();
       window.webkit?.messageHandlers?.located?.postMessage(JSON.stringify(located)); },
-    () => {}, { timeout: 60000, maximumAge: Infinity });
+    () => { asked = false; missed = true; setTimeout(() => PLACE.auto && findLocation(), 60000); }, { timeout: 60000, maximumAge: Infinity });
 }
 async function loadWeather() {
   if (!weatherPlace) return;
