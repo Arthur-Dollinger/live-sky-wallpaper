@@ -1,6 +1,6 @@
 # Live Sky
 
-An animated wallpaper that shows the real sky over your location, day and night, for Ubuntu (GNOME) and Windows 11.
+An animated wallpaper that shows the real sky over your location, day and night, for Ubuntu (GNOME), Windows 11 and macOS.
 
 ![The ISS crossing the sky over Paris](images/iss-over-paris.gif)
 
@@ -50,6 +50,29 @@ There is no .exe to run. Live Sky is a wallpaper package (a zip) for [Lively Wal
 
 The page has been tested in Chromium, but not yet inside Lively on a Windows 11 PC. Please open an issue if something is off.
 
+## Set up on a Mac
+
+There is nothing to download from here. [Plash](https://sindresorhus.com/plash), a free app, shows the browser version as your wallpaper. The current Plash needs macOS 26.4 or later; its page also has older versions for older Macs.
+
+1. Install **Plash** and open it. It appears in the menu bar.
+2. Add a website in Plash with this address, changed to your place:
+
+   ```
+   https://arthur-dollinger.github.io/live-sky-wallpaper/?name=Oslo&lat=59.91&lon=10.75
+   ```
+
+3. If the Dock covers the panels, edit the website in Plash and put this in its **CSS** field. A bigger number moves them higher.
+
+   ```css
+   :root { --bottom: 100px !important; }
+   ```
+
+To click objects and open their pages, turn on **Browsing Mode** in Plash.
+
+**To remove:** delete the website from Plash.
+
+The page has been tested at MacBook screen sizes, but not yet inside Plash on a Mac. Please open an issue if something is off.
+
 ## Set up on Linux
 
 Tested on Ubuntu 26.04 with GNOME 50 on Wayland. Other GNOME versions and desktops are not supported yet.
@@ -88,7 +111,7 @@ In Google Maps, right-click your place: the first number is the latitude and the
 
 ## Languages
 
-English, Portuguese, Spanish, French, German and Italian. Live Sky follows your system language. To choose another, use **Customise** in Lively, answer the installer's question on Linux, or add `&lang=pt` to the demo's address.
+English, Portuguese, Spanish, French, German and Italian. Live Sky follows your system language. To choose another, use **Customise** in Lively, answer the installer's question on Linux, or add `&lang=pt` to the address in your browser or in Plash.
 
 The translations were written by Claude and have not all been checked by native speakers. Corrections are welcome in [lib/languages.js](lib/languages.js).
 
