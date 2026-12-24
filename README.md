@@ -6,7 +6,7 @@ An animated wallpaper that shows the real sky over your location, day and night,
 
 *The ISS crossing Paris before dawn, sped up about 60 times.*
 
-**[Try it in your browser](https://arthur-dollinger.github.io/live-sky-wallpaper/?name=Oslo&lat=59.91&lon=10.75)**. Change the place in the address.
+**[Try it in your browser](https://arthur-dollinger.github.io/live-sky-wallpaper/?name=Oslo&lat=59.91&lon=10.75)**. Change the place in the address, or click any object to open a page about it.
 
 ## What it shows
 
@@ -117,6 +117,7 @@ The translations were written by Claude and have not all been checked by native 
 - Satellite orbits: [CelesTrak](https://celestrak.org/)
 - Cloud cover: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use)
 - City names: [GeoNames](https://www.geonames.org/) (CC BY 4.0)
+- Links for the stars: [Wikidata](https://www.wikidata.org/) (CC0)
 - Star, constellation and Milky Way data: [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD 3-Clause)
 - Satellite calculations: [satellite.js](https://github.com/shashwatak/satellite-js) (MIT)
 

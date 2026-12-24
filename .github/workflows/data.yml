@@ -31,7 +31,7 @@ jobs:
           mkdir site
           cp -r lib cache.json LICENSE site/
           cp sky.html site/index.html
-          echo "window.CONFIG = { data: '$SITE/cache.json' };" > site/config.js
+          echo "window.CONFIG = { data: '$SITE/cache.json', links: true };" > site/config.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

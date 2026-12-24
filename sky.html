@@ -30,6 +30,7 @@ const PLACE = { name: "Greenwich", lat: 51.4779, lon: 0,
   auto: false, // ask the device for its location, once, when the wallpaper starts
   weather: true, // cloud cover from Open-Meteo, asked for with the location rounded to about 10 km
   lang: "auto", // or en, pt, es, fr, de, it
+  links: false, // open a page about whatever is clicked; only for the browser version
   data: "data.js", panelBottom: 36, ...window.CONFIG };
 const FPS = 5, TRAIL = 100;
 
@@ -121,7 +122,7 @@ function loadSatellites() {
     .map(([name, a, b]) => {
       const label = name.startsWith("ISS") ? "ISS" : name.startsWith("CSS") ? "Tiangong" : name === "HST" ? "Hubble" : "";
       // Typical magnitude at 1000 km, half lit. Only a rough guess for the unnamed ones.
-      return { rec: satellite.twoline2satrec(a, b), trail: [], label, rocket: /R\/B|CENTAUR|AGENA/.test(name), std: { ISS: -1.8, Tiangong: 0, Hubble: 2 }[label] ?? 4 };
+      return { rec: satellite.twoline2satrec(a, b), trail: [], name, label, rocket: /R\/B|CENTAUR|AGENA/.test(name), std: { ISS: -1.8, Tiangong: 0, Hubble: 2 }[label] ?? 4 };
     });
 }
 function look(sat, t, sun) {
@@ -196,8 +197,8 @@ function drawBack(t) {
 
   bright = []; starLabels = []; starCount = {}; namedStars = [];
   for (const s of stars) {
-    const p = horizontal(...s.eq, lst); if (p[1] < -1.1) continue;
-    const xy = project(p), up = p[1] > 0, r = max(0.45, 2.7 - s.mag * 0.42), a = min(1, max(0.25, 1.15 - s.mag * 0.15));
+    const p = horizontal(...s.eq, lst); s.xy = null; if (p[1] < -1.1) continue;
+    const xy = s.xy = project(p), up = p[1] > 0, r = max(0.45, 2.7 - s.mag * 0.42), a = min(1, max(0.25, 1.15 - s.mag * 0.15));
     if (up && s.mag < 2.6) bright.push({ xy, r, s }); else dot(g, xy, r, s.color, up ? a : a * 0.75);
     const gear = up ? aperture(s.mag, p) : null; if (gear) { starCount[gear] = (starCount[gear] ?? 0) + 1; if (s.name && s.name !== "Toliman") namedStars.push({ name: s.name, gear, mag: s.mag }); }
     if (up && s.name && s.name !== "Toliman" && s.mag < 1.7) starLabels.push([s.name, xy, gear]);
@@ -218,7 +219,7 @@ function drawMoon(g, b, r) {
 }
 
 function drawFront(t) {
-  const g = front, taken = [...panels];
+  const g = front, taken = [...panels]; names = [];
   g.clearRect(0, 0, W, H);
   g.font = '12px Ubuntu, "Segoe UI", sans-serif'; g.textBaseline = "middle"; g.textAlign = "left";
   const label = (text, [x, y], color, gap = 9, tag = "") => { // tries eight spots, skips the label if all collide
@@ -227,7 +228,7 @@ function drawFront(t) {
                             [x + gap, y + 14], [x - gap - w, y + 14], [x + gap, y - 14], [x - gap - w, y - 14]]) {
       const box = [lx - 3, ly - 8, lx + w + 3, ly + 8];
       if (lx < 4 || lx + w > W - 4 || taken.some(o => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
-      taken.push(box); g.fillStyle = color; g.fillText(text, lx, ly);
+      taken.push(box); names.push({ box, xy: [x, y] }); g.fillStyle = color; g.fillText(text, lx, ly);
       if (tag) { g.fillStyle = overcast() ? "#8d99ab" : "#93e6a8"; g.fillText(tag, lx + n + 6, ly); }
       return;
     }
@@ -253,8 +254,9 @@ function drawFront(t) {
     else { ICONS.rock(g, b.name, xy, COLOR.asteroid); label(b.name, xy, COLOR.asteroid, b.r + 4, tag); }
   }
   for (const s of sats) {
-    if (!s.a || !s.b || s.a.pos[1] < -1.2) continue;
+    s.xy = null; if (!s.a || !s.b || s.a.pos[1] < -1.2) continue;
     const f = (t - (s.bt - 1000)) / 1000, A = project(s.a.pos), B = project(s.b.pos), xy = [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+    s.xy = xy;
     const color = s.label ? COLOR.station : COLOR.sat, alpha = (s.a.lit ? 1 : 0.4) * (s.a.pos[1] > 0 ? 1 : 0.55); // dimmer inside Earth's shadow
     g.strokeStyle = color; g.lineWidth = s.label ? 1.8 : 1;
     const pts = [...s.trail.map(p => project(p[1])), xy];
@@ -316,6 +318,31 @@ function drawPanels(t) {
         (a.au * 389.17).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })))).join("") : "")
     + (talk.length ? `<h2>${esc(tr("Talking to NASA's antennas"))}</h2>` + talk.map(c => line(CRAFT[c.craft] ?? c.craft, c.station)).join("") : "");
   panels = ["left", "right"].map(id => $(id).getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]);
+}
+
+// ---- pages about each object (browser version) ------------------------------
+const PAGE = { Mercury: "Mercury (planet)", Ceres: "Ceres (dwarf planet)", Pallas: "2 Pallas", Vesta: "4 Vesta", "James Webb": "James Webb Space Telescope",
+               Juno: "Juno (spacecraft)", JUICE: "Jupiter Icy Moons Explorer", Lucy: "Lucy (spacecraft)", Psyche: "Psyche (spacecraft)",
+               ISS: "International Space Station", Tiangong: "Tiangong space station", Hubble: "Hubble Space Telescope" };
+const wiki = title => "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replaceAll(" ", "_"));
+let names = []; // where each name is written, and the object it belongs to
+function objectAt(x, y) {
+  const name = names.find(({ box: b }) => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+  if (name) [x, y] = name.xy;
+  let best = null, closest = 0;
+  const check = (xy, r, about) => { const d = xy ? Math.hypot(x - xy[0], y - xy[1]) - max(r, 9) : 1; if (d < closest) { closest = d; best = about; } };
+  for (const b of bodies) check(b.xy, b.r, () => [tr(b.name), b.kind === "asteroid" ? "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=" + encodeURIComponent(b.name) : wiki(PAGE[b.name] ?? b.name)]);
+  for (const s of sats) check(s.xy, s.label ? 18 : 9, () => s.label ? [s.label, wiki(PAGE[s.label])] : [s.name, "https://www.n2yo.com/satellite/?s=" + Number(s.rec.satnum)]);
+  stars.forEach((s, i) => check(s.xy, 9, () => {
+    const [page, title] = (window.STAR_PAGES?.[i] ?? s.name).split("|"); // "Vega", or "Q1028424|2 Hydrae" for a star without an article
+    return [s.name || title || page, !page ? "" : !title ? wiki(page) : page === "?" ? "https://en.wikipedia.org/w/index.php?search=" + encodeURIComponent(title) : "https://www.wikidata.org/wiki/" + page];
+  }));
+  return best?.();
+}
+if (PLACE.links) {
+  const list = document.createElement("script"); list.src = "lib/links.js"; document.head.append(list);
+  $("front").onmousemove = e => { const o = objectAt(e.clientX, e.clientY); $("front").style.cursor = o ? "pointer" : ""; $("front").title = o?.[0] ?? ""; };
+  $("front").onclick = e => { const o = objectAt(e.clientX, e.clientY); if (o?.[1]) window.open(o[1], "_blank", "noopener"); };
 }
 
 // ---- main loop -------------------------------------------------------------
