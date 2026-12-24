@@ -41,14 +41,16 @@ There is no .exe to run. Live Sky is a wallpaper package (a zip) for [Lively Wal
 1. Install **Lively Wallpaper** from the Microsoft Store or from its [GitHub page](https://github.com/rocksdanister/lively/releases/latest), and open it.
 2. Download **`live-sky-windows.zip`** from [Releases](https://github.com/Arthur-Dollinger/live-sky-wallpaper/releases/latest). Don't unzip it.
 3. Drag the zip into the Lively window, then click **Live Sky** in the library to use it.
-4. Set your location. If Windows or Lively asks for location access, allow it. If the panel still says "Greenwich", right-click Live Sky in Lively, choose **Customise**, and type your place, latitude and longitude.
+4. Set your location, in one of two ways:
+   - **Automatic:** a box in the corner of the desktop asks to know your location. Lively forgets the answer at each restart, so first turn on **Disk cache** in Lively's wallpaper settings, and then choose **Allow**.
+   - **Typed:** right-click Live Sky in Lively, choose **Customise**, switch off the device location, and type your place, latitude and longitude.
 5. To have it every day, turn on starting with Windows in Lively's settings.
 
 **To update:** download the new zip, delete Live Sky from Lively's library, and drag the new zip in.
 
 **To remove:** delete Live Sky from Lively's library.
 
-The page has been tested in Chromium, but not yet inside Lively on a Windows 11 PC. Please open an issue if something is off.
+Tested with Lively 2.2.1 on Windows 11 and Windows Server 2025, using GitHub's test machines. Finding a real location has not been tested yet. Please open an issue if something is off.
 
 ## Set up on a Mac
 
