@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.0.0.0",
+  "Title": "Live Sky",
+  "Thumbnail": "thumbnail.jpg",
+  "Preview": "preview.jpg",
+  "Desc": "The real sky over your location, live: stars, planets, satellites, asteroids and space missions. Your location is asked for once at start, or type it under Customise.",
+  "Author": "Arthur Dollinger",
+  "License": "MIT, see LICENSE",
+  "Contact": "https://github.com/Arthur-Dollinger/live-sky",
+  "Type": 1,
+  "FileName": "sky.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

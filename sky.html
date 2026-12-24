@@ -1,0 +1,391 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Live Sky</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #04060d; cursor: default; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  aside { position: absolute; bottom: var(--bottom, 36px); width: 290px; padding: 14px 16px; border-radius: 10px; background: rgba(5,9,18,0.72); color: #9fb0cc; font: 13px/1.55 Ubuntu, "Segoe UI", sans-serif; }
+  #left { left: 100px; } #right { right: 36px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 300; color: #dfe8f8; }
+  aside > h2:first-child { margin-top: 0; }
+  .see .row span:last-child { color: #93e6a8; }
+  .overcast .see .row span:last-child { color: #8d99ab; }
+  h2 { margin: 18px 0 4px; font-size: 13px; font-weight: 500; color: #dfe8f8; }
+  .row { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row span:last-child { color: #7486a5; }
+  i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+</style>
+<canvas id="back"></canvas><canvas id="front"></canvas>
+<aside id="left"></aside><aside id="right"></aside>
+<script src="lib/satellite.min.js"></script>
+<script src="lib/catalog.js"></script>
+<script src="config.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+// Defaults; config.js, the address bar (?name=Oslo&lat=59.9&lon=10.7) and Lively's settings can change them.
+const PLACE = { name: "Greenwich", lat: 51.4779, lon: 0,
+  faintest: 4.5, // faintest star visible by eye on a clear night: about 4.5 in a big city, 6 in the countryside
+  auto: false, // ask the device for its location, once, when the wallpaper starts
+  weather: true, // cloud cover from Open-Meteo, asked for with the location rounded to about 10 km
+  data: "data.js", panelBottom: 36, ...window.CONFIG };
+const FPS = 10, TRAIL = 100;
+
+const { sin, cos, asin, atan2, sqrt, PI, min, max } = Math, RAD = PI / 180, TAU = 2 * PI;
+let LAT, LON, GD, EYE_LIMIT;
+const COLOR = { mission: "#ffb574", asteroid: "#d59be8", sat: "#8fe3d0", station: "#ffffff" };
+const PLANET = { Mercury: ["#c9b8a4", 3], Venus: ["#fff3d0", 5.5], Mars: ["#ff8a5c", 4], Jupiter: ["#f3d9b1", 5.5],
+                 Saturn: ["#ead79a", 4.5], Uranus: ["#a6e3e8", 3], Neptune: ["#7fa0ff", 3], Ceres: ["#cfc4b2", 2], Pallas: ["#cfc4b2", 2], Vesta: ["#cfc4b2", 2] };
+const CRAFT = { MSL: "Curiosity", M20: "Perseverance", MRO: "Mars Reconnaissance Orbiter", MVN: "MAVEN", LUCY: "Lucy", NHPC: "New Horizons",
+                KPLO: "Danuri", JNO: "Juno", RST: "Roman Space Telescope", EMM: "Hope (Mars)", VGR1: "Voyager 1", VGR2: "Voyager 2", JWST: "James Webb",
+                SPP: "Parker Solar Probe", LRO: "Lunar Reconnaissance Orbiter", PSYC: "Psyche", EURC: "Europa Clipper", CHDR: "Chandra",
+                M01O: "Mars Odyssey", TESS: "TESS", SOLO: "Solar Orbiter", JUICE: "JUICE", MEX: "Mars Express", TGO: "Trace Gas Orbiter" };
+const $ = id => document.getElementById(id);
+const start = +params.get("t"), offset = start ? start - Date.now() : 0; // ?t=<unix ms> previews another moment
+const now = () => Date.now() + offset;
+
+const back = $("back").getContext("2d"), front = $("front").getContext("2d");
+let W, H, R, CX, CY;
+
+// ---- astronomy -------------------------------------------------------------
+const horizontal = (ra, dec, lst) => {
+  const h = lst - ra, y = -cos(dec) * sin(h), x = sin(dec) * cos(LAT) - cos(dec) * cos(h) * sin(LAT);
+  return [atan2(y, x), asin(max(-1, min(1, sin(dec) * sin(LAT) + cos(dec) * cos(h) * cos(LAT))))];
+};
+// Zenith at the center, north up, east left: the sky as seen lying on your back. Stereographic, so the sky
+// beneath your feet continues past the horizon circle as if the Earth were glass.
+const project = ([az, alt]) => {
+  const r = R * Math.tan((PI / 2 - alt) / 2);
+  return [CX - r * sin(az), CY - r * cos(az)];
+};
+const siderealTime = t => satellite.gstime(new Date(t)) + LON;
+
+const T = (now() - 946728000000) / (36525 * 864e5), Z = 0.6406161 * T * RAD, TH = 0.556753 * T * RAD;
+const precess = (ra, dec) => { // J2000 catalog position -> today
+  const a = ra * RAD + Z, d = dec * RAD, B = cos(TH) * cos(d) * cos(a) - sin(TH) * sin(d);
+  return [atan2(cos(d) * sin(a), B) + Z, asin(sin(TH) * cos(d) * cos(a) + cos(TH) * sin(d))];
+};
+const stars = CATALOG.stars.map(([ra, dec, mag, bv, name]) => ({ eq: precess(ra, dec), mag, name, phase: Math.random() * TAU,
+  color: bv < 0 ? "#b5ccff" : bv < 0.35 ? "#e3ebff" : bv < 0.8 ? "#fff8ec" : bv < 1.3 ? "#ffe0b8" : "#ffc08f" }));
+const milky = CATALOG.mw.map(([ra, dec, level]) => ({ eq: precess(ra + (Math.random() - 0.5) * 1.5 / cos(dec * RAD), dec + (Math.random() - 0.5) * 1.5), level }));
+const lines = CATALOG.lines.map(l => l.map(p => precess(...p)));
+
+// Horizons rows are geocentric; interpolate, then shift for the observer standing on the surface.
+function locate(track, t, lst) {
+  const i = track.findIndex(r => r[0] > t);
+  if (i < 1) return null;
+  const a = track[i - 1], b = track[i], f = (t - a[0]) / (b[0] - a[0]);
+  const dra = (b[1] - a[1] + 540) % 360 - 180, au = a[3] + (b[3] - a[3]) * f;
+  const [az, alt] = horizontal((a[1] + dra * f) * RAD, (a[2] + (b[2] - a[2]) * f) * RAD, lst);
+  return { pos: [az, atan2(sin(alt) - 4.2635e-5 / au, cos(alt))], au, lit: a[4] / 100, mag: a[5] };
+}
+
+// ---- what you could see ----------------------------------------------------
+const separation = ([a, h], [b, k]) => Math.acos(max(-1, min(1, sin(h) * sin(k) + cos(h) * cos(k) * cos(a - b)))) / RAD;
+// Faintest magnitude visible by eye for a given sun altitude, from full daylight to a dark sky.
+function eyeLimit(alt) {
+  const i = EYE_LIMIT.findIndex(p => p[0] > alt);
+  if (i === 0) return PLACE.faintest;
+  if (i < 0) return -4;
+  const [a, b] = [EYE_LIMIT[i - 1], EYE_LIMIT[i]];
+  return a[1] + (b[1] - a[1]) * (alt - a[0]) / (b[0] - a[0]);
+}
+const GEAR = { 7: "eye", 30: "30 mm", 50: "50 mm", 70: "70 mm" };
+// Smallest aperture (mm) that shows an object; 7 is the pupil of the eye, null means 70 mm is not enough.
+function aperture(mag, pos) {
+  if (mag == null || !sun || pos[1] < 0.02) return null;
+  let limit = eyeLimit(sun.pos[1] / RAD);
+  if (sun.pos[1] > -0.02) {
+    const away = separation(pos, sun.pos);
+    if (away < 15) return null; // never point optics this close to the sun
+    limit -= max(0, (40 - away) / 10);
+  }
+  const alt = pos[1] / RAD, air = 1 / (sin(pos[1]) + 0.50572 * (alt + 6.07995) ** -1.6364);
+  const need = 7 * 10 ** ((mag + 0.2 * air - limit) / 5);
+  return [7, 30, 50, 70].find(d => need <= d) ?? null;
+}
+const gearText = b => b.name === "Sun" ? "eclipse glasses" : b.gear ? GEAR[b.gear] + (b.name === "Saturn" && b.gear < 50 ? ", rings 50 mm" : "") : "";
+
+// ---- satellites ------------------------------------------------------------
+let sats = [];
+function loadSatellites() {
+  sats = (SKY.satellites?.data ?? []).filter(s => s[3] === "visual" || /^(ISS \(ZARYA|CSS \(TIANHE)/.test(s[0]))
+    .map(([name, a, b]) => {
+      const label = name.startsWith("ISS") ? "ISS" : name.startsWith("CSS") ? "Tiangong" : name === "HST" ? "Hubble" : "";
+      // Typical magnitude at 1000 km, half lit. Only a rough guess for the unnamed ones.
+      return { rec: satellite.twoline2satrec(a, b), trail: [], label, std: { ISS: -1.8, Tiangong: 0, Hubble: 2 }[label] ?? 4 };
+    });
+}
+function look(sat, t, sun) {
+  const date = new Date(t), p = satellite.propagate(sat.rec, date).position;
+  if (!p) return null;
+  const l = satellite.ecfToLookAngles(GD, satellite.eciToEcf(p, satellite.gstime(date)));
+  const along = p.x * sun[0] + p.y * sun[1] + p.z * sun[2];
+  const lit = along > 0 || p.x ** 2 + p.y ** 2 + p.z ** 2 - along ** 2 > 6371 ** 2;
+  const me = satellite.ecfToEci(satellite.geodeticToEcf(GD), satellite.gstime(date)), u = [me.x - p.x, me.y - p.y, me.z - p.z];
+  const phase = Math.acos(max(-1, min(1, (u[0] * sun[0] + u[1] * sun[1] + u[2] * sun[2]) / l.rangeSat)));
+  const mag = lit ? sat.std - 15 + 5 * Math.log10(l.rangeSat) - 2.5 * Math.log10(max(1e-6, sin(phase) + (PI - phase) * cos(phase))) : null;
+  return { pos: [l.azimuth, l.elevation], lit, mag };
+}
+let sunVector = [1, 0, 0];
+function stepSatellites(t) {
+  for (const s of sats) {
+    s.a = s.b && s.bt === t ? s.b : look(s, t, sunVector);
+    s.b = look(s, t + 1000, sunVector); s.bt = t + 1000;
+    if (!s.a || !s.b) continue;
+    s.gear = aperture(s.a.mag, s.a.pos);
+    if (!s.trail.length) for (let k = TRAIL; k > 0; k -= 4) { const q = look(s, t - k * 1000, sunVector); if (q) s.trail.push([t - k * 1000, q.pos]); }
+    if (t - (s.trail.at(-1)?.[0] ?? 0) >= 4000) s.trail.push([t, s.a.pos]);
+    while (s.trail.length && t - s.trail[0][0] > TRAIL * 1000) s.trail.shift();
+  }
+}
+
+// ---- drawing ---------------------------------------------------------------
+const glow = document.createElement("canvas"); glow.width = glow.height = 64;
+{ const g = glow.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(168,186,232,1)"); r.addColorStop(1, "rgba(168,186,232,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
+const dot = (g, [x, y], r, color, alpha = 1) => { g.globalAlpha = alpha; g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.globalAlpha = 1; };
+const mix = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f), rgb = c => `rgb(${c.map(Math.round)})`;
+
+let bodies = [], bright = [], starLabels = [], starCount = {}, namedStars = [], sun = null;
+function drawBack(t) {
+  const lst = siderealTime(t), g = back, planets = SKY.planets?.data ?? {};
+  bodies = [];
+  for (const [name, track] of Object.entries(planets)) { const p = locate(track, t, lst); if (p) bodies.push({ name, kind: name in PLANET ? "planet" : name, ...p }); }
+  for (const [name, track] of Object.entries(SKY.missions?.data ?? {})) { const p = locate(track, t, lst); if (p) bodies.push({ name, kind: "mission", ...p }); }
+  for (const a of SKY.asteroids?.data ?? []) { const p = a.track && locate(a.track, t, lst); if (p) bodies.push({ name: a.name, kind: "asteroid", ...p }); }
+  sun = bodies.find(b => b.name === "Sun");
+  for (const b of bodies) b.gear = aperture(b.mag, b.pos);
+  const row = planets.Sun?.findLast(r => r[0] <= t);
+  if (row) sunVector = [cos(row[2] * RAD) * cos(row[1] * RAD), cos(row[2] * RAD) * sin(row[1] * RAD), sin(row[2] * RAD)];
+
+  // Daylight only tints the sky; it never hides the stars.
+  const alt = sun ? sun.pos[1] / RAD : -30, day = max(0, min(1, (alt + 18) / 24));
+  const zenith = mix([5, 8, 18], [13, 30, 62], day), edge = mix([10, 16, 32], [30, 62, 104], day);
+  g.globalCompositeOperation = "source-over";
+  const ground = g.createRadialGradient(CX, CY, R, CX, CY, Math.hypot(W, H) / 2);
+  ground.addColorStop(0, rgb(mix([15, 23, 36], [26, 39, 57], day))); ground.addColorStop(1, rgb(mix([9, 13, 24], [14, 21, 35], day)));
+  g.fillStyle = ground; g.fillRect(0, 0, W, H);
+  const sky = g.createRadialGradient(CX, CY, 0, CX, CY, R);
+  sky.addColorStop(0, rgb(zenith)); sky.addColorStop(0.7, rgb(mix(zenith, edge, 0.45))); sky.addColorStop(1, rgb(edge));
+  g.save(); g.beginPath(); g.arc(CX, CY, R, 0, TAU); g.clip();
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  if (sun && alt > -18) { // warm light around the sun, strongest near sunrise and sunset
+    const [x, y] = project(sun.pos), low = max(0, 1 - Math.abs(alt) / 18), s = g.createRadialGradient(x, y, 0, x, y, R * 0.8);
+    s.addColorStop(0, `rgba(255,${Math.round(190 - 50 * low)},${Math.round(130 - 50 * low)},${0.14 + 0.3 * low})`); s.addColorStop(1, "rgba(255,150,90,0)");
+    g.fillStyle = s; g.fillRect(0, 0, W, H);
+  }
+  g.restore();
+  g.globalCompositeOperation = "lighter";
+  for (const m of milky) {
+    const p = horizontal(...m.eq, lst), [x, y] = project(p), q = Math.hypot(x - CX, y - CY) / R; if (q > 2.6) continue;
+    const size = 4.2 * RAD * R / 2 * (1 + q * q); g.globalAlpha = (p[1] > 0 ? 0.012 : 0.008) * m.level; g.drawImage(glow, x - size, y - size, 2 * size, 2 * size);
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  g.strokeStyle = "rgba(140,170,225,0.2)"; g.lineWidth = 1; g.beginPath();
+  for (const l of lines) l.forEach((p, i) => { const h = horizontal(...p, lst); g[i && h[1] > -1.1 ? "lineTo" : "moveTo"](...project(h)); });
+  g.stroke();
+
+  bright = []; starLabels = []; starCount = {}; namedStars = [];
+  for (const s of stars) {
+    const p = horizontal(...s.eq, lst); if (p[1] < -1.1) continue;
+    const xy = project(p), up = p[1] > 0, r = max(0.45, 2.7 - s.mag * 0.42), a = min(1, max(0.25, 1.15 - s.mag * 0.15));
+    if (up && s.mag < 2.6) bright.push({ xy, r, s }); else dot(g, xy, r, s.color, up ? a : a * 0.75);
+    const gear = up ? aperture(s.mag, p) : null; if (gear) { starCount[gear] = (starCount[gear] ?? 0) + 1; if (s.name && s.name !== "Toliman") namedStars.push({ name: s.name, gear, mag: s.mag }); }
+    if (up && s.name && s.name !== "Toliman" && s.mag < 1.7) starLabels.push([s.name, xy, gear]);
+  }
+
+  g.strokeStyle = "rgba(170,200,245,0.55)"; g.beginPath(); g.arc(CX, CY, R, 0, TAU); g.stroke();
+  g.fillStyle = "#8ea3c6"; g.font = '500 14px Ubuntu, "Segoe UI", sans-serif'; g.textAlign = "center"; g.textBaseline = "middle";
+  for (const [c, az] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) g.fillText(c, CX - (R - 16) * sin(az * RAD), CY - (R - 16) * cos(az * RAD));
+}
+
+function drawMoon(g, b, r) {
+  const [x, y] = project(b.pos), [a0, h0] = b.pos, [a1, h1] = sun ? sun.pos : [0, 0];
+  const toSun = atan2(sin(a1 - a0) * cos(h1), cos(h0) * sin(h1) - sin(h0) * cos(h1) * cos(a1 - a0));
+  const next = project([a0 + 0.01 * sin(toSun) / cos(h0), h0 + 0.01 * cos(toSun)]);
+  g.save(); g.translate(x, y); g.rotate(atan2(next[1] - y, next[0] - x));
+  dot(g, [0, 0], r, "#2a3140");
+  g.fillStyle = "#e9ebee"; g.beginPath(); g.arc(0, 0, r, -PI / 2, PI / 2); // lit half faces the sun
+  g.ellipse(0, 0, r * Math.abs(2 * b.lit - 1), r, 0, PI / 2, -PI / 2, b.lit < 0.5); g.fill();
+  g.restore();
+}
+
+function drawFront(t) {
+  const g = front, taken = [...panels];
+  g.clearRect(0, 0, W, H);
+  g.font = '12px Ubuntu, "Segoe UI", sans-serif'; g.textBaseline = "middle"; g.textAlign = "left";
+  const label = (text, [x, y], color, gap = 9, tag = "") => { // tries four spots, skips the label if all collide
+    const n = g.measureText(text).width, w = n + (tag ? g.measureText(tag).width + 6 : 0);
+    for (const [lx, ly] of [[x + gap, y], [x - gap - w, y], [x - w / 2, y - gap - 7], [x - w / 2, y + gap + 7]]) {
+      const box = [lx - 3, ly - 8, lx + w + 3, ly + 8];
+      if (lx < 4 || lx + w > W - 4 || taken.some(o => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
+      taken.push(box); g.fillStyle = color; g.fillText(text, lx, ly);
+      if (tag) { g.fillStyle = overcast() ? "#8d99ab" : "#93e6a8"; g.fillText(tag, lx + n + 6, ly); }
+      return;
+    }
+  };
+  for (const { xy, r, s } of bright) dot(g, xy, r * (1 + 0.1 * sin(t / 420 + s.phase)), s.color, 0.85 + 0.15 * sin(t / 310 + s.phase * 3));
+
+  for (const b of bodies) { const [x, y] = project(b.pos), r = b.kind === "Moon" || b.kind === "Sun" ? 14 : 6; taken.push([x - r, y - r, x + r, y + r]); }
+  for (const b of bodies) {
+    const xy = project(b.pos), [x, y] = xy, tag = b.pos[1] > 0 ? gearText(b) : "";
+    if (b.kind === "Sun") { dot(g, xy, 20, "#ffcf8a", 0.12); dot(g, xy, 10, "#e8b36c", 0.8); label("Sun", xy, "#e8c79a", 16, tag); }
+    else if (b.kind === "Moon") { drawMoon(g, b, 11); label("Moon", xy, "#dfe5ee", 16, tag); }
+    else if (b.kind === "planet") {
+      const [color, r] = PLANET[b.name]; dot(g, xy, r * 2.4, color, 0.14); dot(g, xy, r, color);
+      if (b.name === "Saturn") { g.strokeStyle = color; g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y, r * 2, r * 0.6, -0.35, 0, TAU); g.stroke(); }
+      label(b.name, xy, color, r + 7, tag);
+    } else if (b.kind === "mission") {
+      g.strokeStyle = COLOR.mission; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y); g.closePath(); g.stroke();
+      label(b.name, xy, COLOR.mission);
+    } else {
+      g.strokeStyle = COLOR.asteroid; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y + 4); g.lineTo(x - 5, y + 4); g.closePath(); g.stroke();
+      label(b.name, xy, COLOR.asteroid, 9, tag);
+    }
+  }
+  for (const s of sats) {
+    if (!s.a || !s.b || s.a.pos[1] < -1.2) continue;
+    const f = (t - (s.bt - 1000)) / 1000, A = project(s.a.pos), B = project(s.b.pos), xy = [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+    const color = s.label ? COLOR.station : COLOR.sat, alpha = (s.a.lit ? 1 : 0.4) * (s.a.pos[1] > 0 ? 1 : 0.55); // dimmer inside Earth's shadow
+    g.strokeStyle = color; g.lineWidth = s.label ? 1.8 : 1;
+    const pts = [...s.trail.map(p => project(p[1])), xy];
+    for (let i = 1; i < pts.length; i++) { g.globalAlpha = alpha * 0.45 * i / pts.length; g.beginPath(); g.moveTo(...pts[i - 1]); g.lineTo(...pts[i]); g.stroke(); }
+    if (s.label) dot(g, xy, 9, color, 0.18 * alpha);
+    dot(g, xy, s.label ? 3.4 : 1.7, color, alpha);
+    if (s.label) label(s.label, xy, color, 11, s.gear ? GEAR[s.gear] : "");
+  }
+  for (const [name, xy, gear] of starLabels) label(name, xy, "rgba(170,188,220,0.7)", 7, gear ? GEAR[gear] : "");
+}
+
+// ---- side panels -----------------------------------------------------------
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const line = (a, b = "", color) => `<div class="row"><span>${color ? `<i style="background:${color}"></i>` : ""}${esc(a)}</span><span>${esc(b)}</span></div>`;
+let panels = [];
+let clouds = null; // { now: %, hours: [[unix ms, %], ...] }
+const overcast = () => clouds?.now >= 90;
+function weatherRows(t) {
+  if (!clouds) return "";
+  const c = clouds.now, words = c < 20 ? "clear" : c < 50 ? "some clouds" : c < 90 ? "mostly cloudy" : "overcast";
+  // Clearest hour in the next 24 with the sun at least 12 degrees down, dark enough to photograph stars.
+  const dark = clouds.hours.filter(([h]) => {
+    const s = h > t - 1800000 && h < t + 864e5 && SKY.planets && locate(SKY.planets.data.Sun, h, siderealTime(h));
+    return s && s.pos[1] < -12 * RAD;
+  });
+  const best = dark.length ? dark.reduce((a, b) => b[1] < a[1] ? b : a) : null;
+  return `<h2>Sky conditions</h2>` + line("Clouds now", `${c}%, ${words}`)
+    + (best ? line("Clearest dark hour", `${new Date(best[0]).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}, ${best[1]}% clouds`) : "");
+}
+// One row per object: planets and stations first, then the brightest named stars, then a summary of the rest.
+function visibleRows(alt) {
+  const easiest = (a, b) => a.gear - b.gear || a.mag - b.mag;
+  const objects = [...bodies.filter(b => b.gear || (b.name === "Sun" && b.pos[1] > 0)),
+    ...sats.filter(s => s.label && s.gear && s.a).map(s => ({ name: s.label, gear: s.gear, mag: s.a.mag }))].sort(easiest);
+  const named = namedStars.sort(easiest).slice(0, 6), rows = [...objects, ...named].map(o => line(o.name, gearText(o)));
+  const byEye = (starCount[7] ?? 0) - named.filter(s => s.gear === 7).length;
+  if (byEye > 0) rows.push(line(`${byEye} more stars`, "eye"));
+  // The catalog ends at magnitude 6, so fainter stars are not counted.
+  const fainter = [30, 50, 70].find(d => (starCount[d] ?? 0) > named.filter(s => s.gear === d).length || eyeLimit(alt) + 5 * Math.log10(d / 7) > 6);
+  if (fainter) rows.push(line("Fainter stars", GEAR[fainter]));
+  return rows.join("") || line("Nothing up to 70 mm");
+}
+function drawPanels(t) {
+  const d = new Date(t), fmt = o => d.toLocaleString("en-GB", o);
+  const alt = sun ? sun.pos[1] / RAD : 0, phase = alt > 0 ? "Day" : alt > -18 ? "Twilight" : "Night";
+  const moon = bodies.find(b => b.name === "Moon"), up = k => bodies.filter(b => b.kind === k && b.pos[1] > 0).length;
+  $("left").innerHTML = `<h1>${esc(PLACE.auto && located ? "Your location" : PLACE.name)}</h1>` + line(fmt({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), phase)
+    + (moon ? line("Moon", `${Math.round(moon.lit * 100)}% lit, ${moon.pos[1] > 0 ? "up" : "below horizon"}`) : "")
+    + weatherRows(t) + `<h2>${overcast() ? "Behind the clouds, with at least" : "Visible now, with at least"}</h2><div class="see">${visibleRows(alt)}</div><h2>Above you now</h2>` + line("Satellites", sats.filter(s => s.a?.pos[1] > 0).length, COLOR.sat)
+    + line("Deep-space missions", up("mission"), COLOR.mission) + line("Close asteroids", up("asteroid"), COLOR.asteroid);
+  const near = (SKY.asteroids?.data ?? []).filter(a => a.t > t).sort((a, b) => a.t - b.t).slice(0, 5);
+  const talk = Object.values(Object.fromEntries(antennas.map(c => [c.craft, c]))).slice(0, 7);
+  $("left").className = overcast() ? "overcast" : "";
+  $("right").innerHTML = (near.length ? `<h2>Asteroids passing Earth</h2>` + near.map(a => line(a.name,
+      `${new Date(a.t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ${(a.au * 389.17).toFixed(1)}× Moon`)).join("") : "")
+    + (talk.length ? `<h2>Talking to NASA's antennas</h2>` + talk.map(c => line(CRAFT[c.craft] ?? c.craft, c.station)).join("") : "");
+  panels = ["left", "right"].map(id => $(id).getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]);
+}
+
+// ---- main loop -------------------------------------------------------------
+function resize() {
+  const k = devicePixelRatio; W = innerWidth; H = innerHeight;
+  for (const g of [back, front]) { g.canvas.width = W * k; g.canvas.height = H * k; g.setTransform(k, 0, 0, k, 0, 0); }
+  CX = W / 2; CY = H / 2 + 14; R = min(W, H) / 2 - 50; lastBack = 0;
+}
+let lastBack = 0, lastSecond = 0;
+function tick() {
+  const t = now(), second = Math.floor(t / 1000) * 1000;
+  if (t - lastBack > 10000) { drawBack(t); lastBack = t; }
+  if (second !== lastSecond) { stepSatellites(second); lastSecond = second; if (second % 10000 === 0 || !$("left").innerHTML) drawPanels(t); }
+  drawFront(t);
+}
+window.SKY = {};
+let antennas = [], located = null, weatherTimer = 0, weatherPlace = "";
+function setPlace(changes) {
+  for (const [key, value] of Object.entries(changes)) {
+    if (value == null) continue;
+    if (key === "name" || key === "data") { PLACE[key] = value; continue; }
+    if (key === "auto" || key === "weather") {
+      PLACE[key] = value === true || value === "true";
+      if (key === "auto" && PLACE.auto) findLocation();
+      continue;
+    }
+    const n = parseFloat(String(value).replace(",", ".")), limit = { lat: 90, lon: 180 }[key] ?? 1000;
+    if (Math.abs(n) <= limit) PLACE[key] = n;
+  }
+  const here = PLACE.auto && located ? located : PLACE; // typed values come back when "auto" is switched off
+  LAT = here.lat * RAD; LON = here.lon * RAD; GD = { latitude: LAT, longitude: LON, height: 0 };
+  EYE_LIMIT = [[-18, PLACE.faintest], [-12, PLACE.faintest - 0.5], [-9, 3], [-6, 1.2], [-3, -1], [0, -2.8], [6, -4]];
+  document.documentElement.style.setProperty("--bottom", PLACE.panelBottom + "px");
+  for (const s of sats) { s.trail = []; s.b = null; }
+  if (!PLACE.weather) clouds = null;
+  const spot = PLACE.weather ? `latitude=${here.lat.toFixed(1)}&longitude=${here.lon.toFixed(1)}` : "";
+  if (spot !== weatherPlace) { weatherPlace = spot; clouds = null; clearTimeout(weatherTimer); weatherTimer = setTimeout(loadWeather, 2500); } // wait until typing stops
+  lastBack = lastSecond = 0; $("left").innerHTML = "";
+}
+window.livelyPropertyListener = (key, value) => setPlace({ [key]: value }); // Lively Wallpaper's settings panel
+
+let asked = false;
+function findLocation() {
+  if (asked || !navigator.geolocation) return;
+  asked = true; // once per start; denied or unavailable means the typed location stays
+  navigator.geolocation.getCurrentPosition(p => { located = { lat: p.coords.latitude, lon: p.coords.longitude }; setPlace({}); },
+    () => {}, { timeout: 60000, maximumAge: Infinity });
+}
+async function loadWeather() {
+  if (!weatherPlace) return;
+  const spot = weatherPlace;
+  try {
+    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?${spot}&current=cloud_cover&hourly=cloud_cover&forecast_days=3&timeformat=unixtime`)).json();
+    if (spot !== weatherPlace) return;
+    clouds = { now: w.current.cloud_cover, hours: w.hourly.time.map((h, i) => [h * 1000, w.hourly.cloud_cover[i]]) };
+  } catch { clouds = null; } // offline: say nothing about the weather
+  $("left").innerHTML = "";
+}
+
+function useData(sky) { window.SKY = sky; loadSatellites(); setPlace({}); }
+function loadData() {
+  if (/^https?:/.test(PLACE.data)) return fetch(PLACE.data, { cache: "no-cache" }).then(r => r.json()).then(useData).catch(() => {});
+  const s = document.createElement("script"); s.src = PLACE.data + "?" + Date.now(); // local pages cannot use fetch
+  s.onload = () => { s.remove(); useData(window.SKY); }; s.onerror = () => s.remove(); document.head.append(s);
+}
+async function loadAntennas() { // NASA's Deep Space Network, live
+  try {
+    const xml = new DOMParser().parseFromString(await (await fetch("https://eyes.nasa.gov/dsn/data/dsn.xml?" + Date.now())).text(), "text/xml");
+    let station = ""; antennas = [];
+    for (const el of xml.documentElement.children) {
+      if (el.tagName === "station") station = el.getAttribute("friendlyName");
+      for (const sig of el.querySelectorAll("upSignal[active=true], downSignal[active=true]"))
+        if (sig.getAttribute("spacecraft")) antennas.push({ craft: sig.getAttribute("spacecraft"), station });
+    }
+  } catch { antennas = []; } // offline: hide the list rather than show old contacts
+  $("left").innerHTML = "";
+}
+
+addEventListener("resize", resize);
+setPlace(Object.fromEntries(["name", "lat", "lon", "data", "faintest", "auto", "weather"].map(k => [k, params.get(k)])));
+resize(); tick(); setInterval(tick, 1000 / FPS);
+loadData(); setInterval(loadData, 1800000);
+loadAntennas(); setInterval(loadAntennas, 600000);
+setInterval(loadWeather, 1800000);
+if (PLACE.auto) findLocation();
+</script>

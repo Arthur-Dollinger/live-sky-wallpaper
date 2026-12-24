@@ -1,0 +1,39 @@
+# Refreshes the sky data and publishes it with a live demo on GitHub Pages.
+# The Windows version reads cache.json from there, because NASA's API cannot be read from a web page.
+name: Sky data
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start from the last published data
+        run: curl -sfL "$SITE/cache.json" -o cache.json || rm -f cache.json
+      - run: python3 fetch.py
+      - name: Build the site
+        run: |
+          python3 -c "import json; d = json.load(open('cache.json')); assert {'planets', 'satellites'} <= d.keys()"
+          mkdir site
+          cp -r lib cache.json LICENSE site/
+          cp sky.html site/index.html
+          echo "window.CONFIG = { data: '$SITE/cache.json' };" > site/config.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

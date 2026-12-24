@@ -1,0 +1,9 @@
+{
+  "auto": {"type": "checkbox", "text": "Use my device's location (checked once at start)", "value": true},
+  "label1": {"type": "label", "value": "Used when the device location is off or not available:"},
+  "name": {"type": "textbox", "text": "Place name", "value": "Greenwich"},
+  "lat": {"type": "textbox", "text": "Latitude (south is negative)", "value": "51.4779"},
+  "lon": {"type": "textbox", "text": "Longitude (west is negative)", "value": "0"},
+  "faintest": {"type": "slider", "text": "Sky darkness (4.5 city, 6 countryside)", "min": 3, "max": 6.5, "step": 0.1, "value": 4.5},
+  "weather": {"type": "checkbox", "text": "Show cloud cover (Open-Meteo)", "value": true}
+}
