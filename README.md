@@ -2,7 +2,9 @@
 
 An animated wallpaper that shows the real sky over your location, day and night, for Ubuntu (GNOME) and Windows 11.
 
-![Night sky](images/night.jpg)
+![The ISS crossing the sky over Paris](images/iss-over-paris.gif)
+
+*The ISS crossing Paris before dawn, sped up about 60 times.*
 
 **[Try it in your browser](https://arthur-dollinger.github.io/live-sky-wallpaper/?name=Oslo&lat=59.91&lon=10.75)**. Change the place in the address.
 
@@ -18,7 +20,19 @@ An animated wallpaper that shows the real sky over your location, day and night,
 
 The circle is the sky above you, with north at the top and east on the left, as if you were lying on your back. Outside the circle is the sky below your horizon, as if the Earth were glass. In daytime the Sun is dimmed so the stars stay visible.
 
-![Daytime sky](images/day.jpg)
+**Sydney, evening:** the ISS, Saturn, Neptune, Uranus and Voyager 2
+
+![The evening sky over Sydney](images/sydney.jpg)
+
+**Marrakesh, daytime:** the dimmed Sun, Venus, the Tiangong space station and the cloud forecast
+
+![The daytime sky over Marrakesh](images/marrakesh.jpg)
+
+**Paris, before dawn:** the ISS, the Moon, Venus, Mars, Jupiter and seven space missions
+
+![The sky over Paris before dawn](images/paris.jpg)
+
+The pictures show the calculated sky for 25 December 2026. The cloud section is hidden in Paris and Sydney.
 
 ## Set up on Windows 11
 

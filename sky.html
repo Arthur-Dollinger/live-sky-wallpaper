@@ -4,9 +4,9 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #04060d; cursor: default; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  aside { position: absolute; bottom: var(--bottom, 36px); max-height: calc(100% - var(--bottom, 36px) - 38px); overflow: hidden; width: 290px; padding: 14px 16px; border-radius: 10px; background: rgba(5,9,18,0.72); color: #9fb0cc; font: 13px/1.55 Ubuntu, "Segoe UI", sans-serif; }
-  #left { left: 100px; } #right { right: 36px; }
-  h1 { margin: 0; font-size: 24px; font-weight: 300; color: #dfe8f8; }
+  aside { position: absolute; bottom: var(--bottom, 36px); max-height: calc(100% - var(--bottom, 36px) - 38px); overflow: hidden; width: 290px; padding: 14px 16px; border-radius: 10px; background: rgba(5,9,18,0.9); color: #9fb0cc; font: 13px/1.55 Ubuntu, "Segoe UI", sans-serif; }
+  #left { left: 100px; width: 300px; } #right { right: 36px; }
+  h1 { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; margin: 0; font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 300; color: #dfe8f8; }
   aside > h2:first-child { margin-top: 0; }
   .see .row span:last-child { color: #93e6a8; }
   .overcast .see .row span:last-child { color: #8d99ab; }
@@ -20,6 +20,7 @@
 <script src="lib/satellite.min.js"></script>
 <script src="lib/catalog.js"></script>
 <script src="lib/languages.js"></script>
+<script src="lib/icons.js"></script>
 <script src="config.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
@@ -34,9 +35,8 @@ const FPS = 5, TRAIL = 100;
 
 const { sin, cos, asin, atan2, sqrt, PI, min, max } = Math, RAD = PI / 180, TAU = 2 * PI;
 let LAT, LON, GD, EYE_LIMIT;
-const COLOR = { mission: "#ffb574", asteroid: "#d59be8", sat: "#8fe3d0", station: "#ffffff" };
-const PLANET = { Mercury: ["#c9b8a4", 3], Venus: ["#fff3d0", 5.5], Mars: ["#ff8a5c", 4], Jupiter: ["#f3d9b1", 5.5],
-                 Saturn: ["#ead79a", 4.5], Uranus: ["#a6e3e8", 3], Neptune: ["#7fa0ff", 3], Ceres: ["#cfc4b2", 2], Pallas: ["#cfc4b2", 2], Vesta: ["#cfc4b2", 2] };
+const COLOR = { mission: "#ff8fb0", asteroid: "#d59be8", sat: "#8fe3d0", station: "#ffffff" };
+const PLANET = { Mercury: "#c9b8a4", Venus: "#fff3d0", Mars: "#ff8a5c", Jupiter: "#f3d9b1", Saturn: "#ead79a", Uranus: "#a6e3e8", Neptune: "#7fa0ff", Ceres: "#cfc4b2", Pallas: "#cfc4b2", Vesta: "#cfc4b2" };
 const CRAFT = { MSL: "Curiosity", M20: "Perseverance", MRO: "Mars Reconnaissance Orbiter", MVN: "MAVEN", LUCY: "Lucy", NHPC: "New Horizons",
                 KPLO: "Danuri", JNO: "Juno", RST: "Roman Space Telescope", EMM: "Hope (Mars)", VGR1: "Voyager 1", VGR2: "Voyager 2", JWST: "James Webb",
                 SPP: "Parker Solar Probe", LRO: "Lunar Reconnaissance Orbiter", PSYC: "Psyche", EURC: "Europa Clipper", CHDR: "Chandra",
@@ -119,7 +119,7 @@ function loadSatellites() {
     .map(([name, a, b]) => {
       const label = name.startsWith("ISS") ? "ISS" : name.startsWith("CSS") ? "Tiangong" : name === "HST" ? "Hubble" : "";
       // Typical magnitude at 1000 km, half lit. Only a rough guess for the unnamed ones.
-      return { rec: satellite.twoline2satrec(a, b), trail: [], label, std: { ISS: -1.8, Tiangong: 0, Hubble: 2 }[label] ?? 4 };
+      return { rec: satellite.twoline2satrec(a, b), trail: [], label, rocket: /R\/B|CENTAUR|AGENA/.test(name), std: { ISS: -1.8, Tiangong: 0, Hubble: 2 }[label] ?? 4 };
     });
 }
 function look(sat, t, sun) {
@@ -210,20 +210,19 @@ function drawMoon(g, b, r) {
   const [x, y] = project(b.pos), [a0, h0] = b.pos, [a1, h1] = sun ? sun.pos : [0, 0];
   const toSun = atan2(sin(a1 - a0) * cos(h1), cos(h0) * sin(h1) - sin(h0) * cos(h1) * cos(a1 - a0));
   const next = project([a0 + 0.01 * sin(toSun) / cos(h0), h0 + 0.01 * cos(toSun)]);
-  g.save(); g.translate(x, y); g.rotate(atan2(next[1] - y, next[0] - x));
-  dot(g, [0, 0], r, "#2a3140");
-  g.fillStyle = "#e9ebee"; g.beginPath(); g.arc(0, 0, r, -PI / 2, PI / 2); // lit half faces the sun
-  g.ellipse(0, 0, r * Math.abs(2 * b.lit - 1), r, 0, PI / 2, -PI / 2, b.lit < 0.5); g.fill();
-  g.restore();
+  const lit = new Path2D(), turn = atan2(next[1] - y, next[0] - x); lit.arc(0, 0, r, turn - PI / 2, turn + PI / 2); // lit half faces the sun
+  lit.ellipse(0, 0, r * Math.abs(2 * b.lit - 1), r, turn, PI / 2, -PI / 2, b.lit < 0.5);
+  g.save(); g.translate(x, y); ICONS.moon(g, r, lit); g.restore();
 }
 
 function drawFront(t) {
   const g = front, taken = [...panels];
   g.clearRect(0, 0, W, H);
   g.font = '12px Ubuntu, "Segoe UI", sans-serif'; g.textBaseline = "middle"; g.textAlign = "left";
-  const label = (text, [x, y], color, gap = 9, tag = "") => { // tries four spots, skips the label if all collide
+  const label = (text, [x, y], color, gap = 9, tag = "") => { // tries eight spots, skips the label if all collide
     const n = g.measureText(text).width, w = n + (tag ? g.measureText(tag).width + 6 : 0);
-    for (const [lx, ly] of [[x + gap, y], [x - gap - w, y], [x - w / 2, y - gap - 7], [x - w / 2, y + gap + 7]]) {
+    for (const [lx, ly] of [[x + gap, y], [x - gap - w, y], [x - w / 2, y - gap - 7], [x - w / 2, y + gap + 7],
+                            [x + gap, y + 14], [x - gap - w, y + 14], [x + gap, y - 14], [x - gap - w, y - 14]]) {
       const box = [lx - 3, ly - 8, lx + w + 3, ly + 8];
       if (lx < 4 || lx + w > W - 4 || taken.some(o => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
       taken.push(box); g.fillStyle = color; g.fillText(text, lx, ly);
@@ -233,22 +232,23 @@ function drawFront(t) {
   };
   for (const { xy, r, s } of bright) dot(g, xy, r * (1 + 0.1 * sin(t / 420 + s.phase)), s.color, 0.85 + 0.15 * sin(t / 310 + s.phase * 3));
 
-  for (const b of bodies) { const [x, y] = project(b.pos), r = b.kind === "Moon" || b.kind === "Sun" ? 14 : 6; taken.push([x - r, y - r, x + r, y + r]); }
   for (const b of bodies) {
-    const xy = project(b.pos), [x, y] = xy, tag = b.pos[1] > 0 ? gearText(b) : "";
-    if (b.kind === "Sun") { dot(g, xy, 20, "#ffcf8a", 0.12); dot(g, xy, 10, "#e8b36c", 0.8); label(tr("Sun"), xy, "#e8c79a", 16, tag); }
-    else if (b.kind === "Moon") { drawMoon(g, b, 11); label(tr("Moon"), xy, "#dfe5ee", 16, tag); }
-    else if (b.kind === "planet") {
-      const [color, r] = PLANET[b.name]; dot(g, xy, r * 2.4, color, 0.14); dot(g, xy, r, color);
-      if (b.name === "Saturn") { g.strokeStyle = color; g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y, r * 2, r * 0.6, -0.35, 0, TAU); g.stroke(); }
-      label(tr(b.name), xy, color, r + 7, tag);
-    } else if (b.kind === "mission") {
-      g.strokeStyle = COLOR.mission; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y); g.closePath(); g.stroke();
-      label(b.name, xy, COLOR.mission);
-    } else {
-      g.strokeStyle = COLOR.asteroid; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y + 4); g.lineTo(x - 5, y + 4); g.closePath(); g.stroke();
-      label(b.name, xy, COLOR.asteroid, 9, tag);
+    b.xy = project(b.pos); b.r = { Sun: 24, Moon: 18, mission: 15, asteroid: 8 }[b.kind] ?? (b.name === "Saturn" ? 21 : ICONS.radius(b.name) + 2);
+    // Probes near a planet or each other step aside, so none is covered
+    for (let i = 0; i < 4 && b.kind === "mission"; i++) {
+      const host = bodies.slice(0, bodies.indexOf(b)).find(h => Math.hypot(b.xy[0] - h.xy[0], b.xy[1] - h.xy[1]) < h.r + b.r - 0.5);
+      if (!host) break;
+      const a = atan2(b.xy[1] - host.xy[1], b.xy[0] - host.xy[0]), d = host.r + b.r; b.xy = [host.xy[0] + d * cos(a), host.xy[1] + d * sin(a)];
     }
+    const [x, y] = b.xy; taken.push([x - b.r, y - b.r, x + b.r, y + b.r]);
+  }
+  for (const b of bodies) {
+    const xy = b.xy, tag = b.pos[1] > 0 ? gearText(b) : "";
+    if (b.kind === "Sun") { ICONS.sun(g, xy); label(tr("Sun"), xy, "#e8c79a", b.r + 5, tag); }
+    else if (b.kind === "Moon") { drawMoon(g, b, 16); label(tr("Moon"), xy, "#dfe5ee", b.r + 5, tag); }
+    else if (b.kind === "planet") { ICONS.planet(g, b.name, xy); label(tr(b.name), xy, PLANET[b.name], b.r + 5, tag); }
+    else if (b.kind === "mission") { ICONS.craft(g, b.name, xy, COLOR.mission); label(b.name, xy, COLOR.mission, b.r + 5); }
+    else { ICONS.rock(g, b.name, xy, COLOR.asteroid); label(b.name, xy, COLOR.asteroid, b.r + 4, tag); }
   }
   for (const s of sats) {
     if (!s.a || !s.b || s.a.pos[1] < -1.2) continue;
@@ -257,9 +257,9 @@ function drawFront(t) {
     g.strokeStyle = color; g.lineWidth = s.label ? 1.8 : 1;
     const pts = [...s.trail.map(p => project(p[1])), xy];
     for (let i = 1; i < pts.length; i++) { g.globalAlpha = alpha * 0.45 * i / pts.length; g.beginPath(); g.moveTo(...pts[i - 1]); g.lineTo(...pts[i]); g.stroke(); }
-    if (s.label) dot(g, xy, 9, color, 0.18 * alpha);
-    dot(g, xy, s.label ? 3.4 : 1.7, color, alpha);
-    if (s.label) label(s.label, xy, color, 11, s.gear ? tr(GEAR[s.gear]) : "");
+    g.globalAlpha = 1;
+    ICONS.craft(g, s.label || (s.rocket ? "rocket" : "satellite"), xy, color, atan2(B[1] - A[1], B[0] - A[0]) + PI / 2, alpha); // nose along its path
+    if (s.label) label(s.label, xy, color, 22, s.gear ? tr(GEAR[s.gear]) : "");
   }
   for (const [name, xy, gear] of starLabels) label(name, xy, "rgba(170,188,220,0.7)", 7, gear ? tr(GEAR[gear]) : "");
 }
@@ -299,7 +299,7 @@ function drawPanels(t) {
   const d = new Date(t), fmt = o => d.toLocaleString(locale(), o);
   const alt = sun ? sun.pos[1] / RAD : 0, phase = !sun ? "" : alt > 0 ? "Day" : alt > -18 ? "Twilight" : "Night";
   const moon = bodies.find(b => b.name === "Moon"), up = k => bodies.filter(b => b.kind === k && b.pos[1] > 0).length;
-  $("left").innerHTML = `<h1>${esc(PLACE.auto && located ? city || tr("Your location") : PLACE.name)}</h1>` + line(fmt({ weekday: WORDS.locale ? "short" : "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), tr(phase))
+  $("left").innerHTML = `<h1><span>${esc(PLACE.auto && located ? city || tr("Your location") : PLACE.name)}</span><span>${fmt({ hour: "2-digit", minute: "2-digit" })}</span></h1>` + line(fmt({ weekday: WORDS.locale ? "short" : "long", day: "numeric", month: "long" }), tr(phase))
     + (sun ? "" : line(tr("Sun and planets"), tr(SKY.planets ? "data is out of date" : "waiting for data")))
     + (moon ? line(tr("Moon"), tr(moon.pos[1] > 0 ? "{0}% lit, up" : "{0}% lit, below horizon", Math.round(moon.lit * 100))) : "")
     + (PLACE.auto && !located && missed ? line(tr("Your location"), tr("not found, using this place")) : "") + weatherRows(t) + `<h2>${esc(tr(overcast() ? "Behind the clouds, with at least" : "Visible now, with at least"))}</h2><div class="see">${visibleRows(alt)}</div><h2>${esc(tr("Above you now"))}</h2>` + line(tr("Satellites"), sats.filter(s => s.a?.pos[1] > 0).length, COLOR.sat)
