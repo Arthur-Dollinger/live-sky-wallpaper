@@ -60,10 +60,11 @@ const horizontal = (ra, dec, lst) => {
   const h = lst - ra, y = -cos(dec) * sin(h), x = sin(dec) * cos(LAT) - cos(dec) * cos(h) * sin(LAT);
   return [atan2(y, x), asin(max(-1, min(1, sin(dec) * sin(LAT) + cos(dec) * cos(h) * cos(LAT))))];
 };
-// Zenith at the center, north up, east left: the sky as seen lying on your back. Stereographic, so the sky
-// beneath your feet continues past the horizon circle as if the Earth were glass.
+// Zenith at the center: the sky as seen lying on your back, north up and east left. South of the equator it is turned
+// half a turn (south up, east right), to match the view facing north, where the Moon and planets are. Stereographic,
+// so the sky beneath your feet continues past the horizon circle as if the Earth were glass.
 const project = ([az, alt]) => {
-  const r = R * Math.tan((PI / 2 - alt) / 2);
+  const r = (LAT < 0 ? -R : R) * Math.tan((PI / 2 - alt) / 2);
   return [CX - r * sin(az), CY - r * cos(az)];
 };
 const siderealTime = t => satellite.gstime(new Date(t)) + LON;
@@ -206,7 +207,7 @@ function drawBack(t) {
 
   g.strokeStyle = "rgba(170,200,245,0.55)"; g.beginPath(); g.arc(CX, CY, R, 0, TAU); g.stroke();
   g.fillStyle = "#8ea3c6"; g.font = '500 14px Ubuntu, "Segoe UI", sans-serif'; g.textAlign = "center"; g.textBaseline = "middle";
-  for (const [c, az] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) g.fillText(tr(c), CX - (R - 16) * sin(az * RAD), CY - (R - 16) * cos(az * RAD));
+  for (const [c, az] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) { const [x, y] = project([az * RAD, 0]), k = 1 - 16 / R; g.fillText(tr(c), CX + (x - CX) * k, CY + (y - CY) * k); }
 }
 
 function drawMoon(g, b, r) {

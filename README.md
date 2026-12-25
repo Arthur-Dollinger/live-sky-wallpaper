@@ -18,7 +18,7 @@ An animated wallpaper that shows the real sky over your location, day and night,
 - What you could see at this moment, and the smallest equipment you would need: eye, 30 mm, 50 mm or 70 mm
 - Cloud cover now, and the clearest dark hour in the next 24 hours, for planning astrophotography
 
-The circle is the sky above you, with north at the top and east on the left, as if you were lying on your back. Outside the circle is the sky below your horizon, as if the Earth were glass. In daytime the Sun is dimmed so the stars stay visible.
+The circle is the sky above you, as if you were lying on your back: north at the top and east on the left or, in the Southern Hemisphere, south at the top and east on the right. Outside the circle is the sky below your horizon, as if the Earth were glass. In daytime the Sun is dimmed so the stars stay visible.
 
 **Sydney, evening:** the ISS, Saturn, Neptune, Uranus and Voyager 2
 
