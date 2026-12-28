@@ -352,13 +352,15 @@ function resize() {
   for (const g of [back, front]) { g.canvas.width = W * k; g.canvas.height = H * k; g.setTransform(k, 0, 0, k, 0, 0); }
   CX = W / 2; CY = H / 2 + 14; R = max(1, min(W, H) / 2 - 50); lastBack = 0;
 }
-let lastBack = 0, lastSecond = 0;
+let lastBack = 0, lastSecond = 0, shown = true;
 function tick() {
+  if (!shown) return; // the last picture has not reached the screen yet; drawing more would pile up in memory
   const t = now(), second = Math.floor(t / 1000) * 1000;
   if (t < lastBack) setPlace({}); // the clock was set back: draw everything again
   if (t - lastBack > 10000) { drawBack(t); lastBack = t; }
   if (second !== lastSecond) { stepSatellites(second); lastSecond = second; if (second % 10000 === 0 || !$("left").innerHTML) drawPanels(t); }
   drawFront(t);
+  shown = false; requestAnimationFrame(() => shown = true);
 }
 window.SKY = {};
 let antennas = [], located = null, city = "", weatherTimer = 0, weatherPlace = "";
