@@ -145,7 +145,7 @@ In Google Maps, right-click your place: the first number is the latitude and the
 
 ## Several screens
 
-Drawing the sky is nearly all of the work, about 99% of it in one test. So on Ubuntu and in the Mac app, screens with the same shape (aspect ratio) share one drawing: the largest screen draws the sky, and the others show a copy of its picture, resized if needed. A screen with a different shape needs its own drawing, because the layout and the amount of visible sky change. So does a screen less than 75% as wide as the largest one of its shape, to keep the text readable.
+Drawing the sky is nearly all of the work, about 99% of it in one test. So on Ubuntu and in the Mac app, screens with the same shape (aspect ratio) share one drawing: the largest screen draws the sky, and the others show a copy of its picture, resized if needed. A screen with a different shape needs its own drawing, because the layout and the amount of visible sky change. So does a screen less than 75% as wide as the largest one of its shape, to keep the text readable. On Ubuntu, so does the screen with the dock if the dock is at the bottom and the other screens have none.
 
 What each extra 1920×1080 screen adds:
 

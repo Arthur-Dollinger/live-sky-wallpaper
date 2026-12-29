@@ -20,7 +20,7 @@ if (!window.opener) {
   const copies = [], again = () => { lastBack = 0; $("left").innerHTML = ""; };
   const paint = id => copies.filter(w => !w.document.hidden).forEach(w => {
     const from = $(id), to = w.document.getElementById(id);
-    if (!from.getContext) { to.innerHTML = from.innerHTML; to.className = from.className; return; }
+    if (!from.getContext) { to.innerHTML = from.innerHTML; to.className = from.className; to.style.cssText = from.style.cssText; return; }
     if (to.width !== from.width || to.height !== from.height) { to.width = from.width; to.height = from.height; }
     const g = to.getContext("2d"); g.globalCompositeOperation = "copy"; g.drawImage(from, 0, 0);
   });
@@ -84,16 +84,17 @@ class LiveSky: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelega
         groups = shapes.map { screens in
             let group = Group()
             group.windows = screens.map(window)
-            group.views = [skyPage(size: screens[0].frame.size, dock: screens.map { Int($0.visibleFrame.minY - $0.frame.minY) }.max()!, copies: screens.count - 1)]
+            group.views = [skyPage(size: screens[0].frame.size, dock: (bottom: screens.map { Int($0.visibleFrame.minY - $0.frame.minY) }.max()!,
+                left: screens.map { Int($0.visibleFrame.minX - $0.frame.minX) }.max()!, right: screens.map { Int($0.frame.maxX - $0.visibleFrame.maxX) }.max()!), copies: screens.count - 1)]
             return group
         }
         arrange()
     }
 
-    func skyPage(size: NSSize, dock: Int, copies: Int) -> WKWebView {
+    func skyPage(size: NSSize, dock: (bottom: Int, left: Int, right: Int), copies: Int) -> WKWebView {
         let settings = WKWebViewConfiguration()
-        let aboveDock = "document.documentElement.append(Object.assign(document.createElement('style'), { textContent: ':root { --bottom: \(dock + 20)px !important; }' }));"
-        for (script, time) in [(locationBridge, WKUserScriptInjectionTime.atDocumentStart), (aboveDock, .atDocumentEnd), (copyScript(copies), .atDocumentEnd)] {
+        let besideDock = "document.documentElement.append(Object.assign(document.createElement('style'), { textContent: ':root { --bottom: \(dock.bottom + 20)px !important; --dock-left: \(dock.left)px !important; --dock-right: \(dock.right)px !important; }' }));"
+        for (script, time) in [(locationBridge, WKUserScriptInjectionTime.atDocumentStart), (besideDock, .atDocumentEnd), (copyScript(copies), .atDocumentEnd)] {
             settings.userContentController.addUserScript(WKUserScript(source: script, injectionTime: time, forMainFrameOnly: true))
         }
         settings.userContentController.add(self, name: "locate")

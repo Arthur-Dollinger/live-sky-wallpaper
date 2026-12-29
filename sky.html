@@ -4,8 +4,9 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #04060d; cursor: default; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  aside { position: absolute; bottom: var(--bottom, 36px); max-height: calc(100% - var(--bottom, 36px) - 38px); overflow: hidden; width: 290px; padding: 14px 16px; border-radius: 10px; background: rgba(5,9,18,0.7); color: #9fb0cc; font: 13px/1.55 Ubuntu, "Segoe UI", sans-serif; }
-  #left { left: 100px; width: 300px; } #right { right: 36px; }
+  aside { position: absolute; bottom: var(--bottom, 36px); transform: scale(var(--size, 1)); overflow: hidden; width: 290px; padding: 14px 16px; border-radius: 10px; background: rgba(5,9,18,0.7); color: #9fb0cc; font: 13px/1.55 Ubuntu, "Segoe UI", sans-serif; }
+  #left { left: calc(var(--dock-left, 0px) + 36px * var(--size, 1)); width: 300px; transform-origin: left bottom; }
+  #right { right: calc(var(--dock-right, 0px) + 36px * var(--size, 1)); transform-origin: right bottom; }
   h1 { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; margin: 0; font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 300; color: #dfe8f8; }
   aside > h2:first-child { margin-top: 0; }
   .see .row span:last-child { color: #93e6a8; }
@@ -300,6 +301,26 @@ function visibleRows(alt) {
   if (fainter) rows.push(line(tr("Fainter stars"), GEAR[fainter]));
   return rows.join("") || line(tr("Nothing up to 70 mm"));
 }
+// The panels never cover the sky circle: both shrink, down to 70%, and then drop their last rows.
+function fitPanels() {
+  const both = [$("left"), $("right")];
+  const tooTall = el => {
+    const box = el.getBoundingClientRect(), side = max(0, el.id === "left" ? CX - box.right : box.left - CX), room = R + 8;
+    const top = side >= room ? 38 : CY + sqrt(room ** 2 - side ** 2);
+    return box.height > H - parseFloat(getComputedStyle(el).bottom) - top;
+  };
+  for (let size = 100; size >= 70; size -= 5) {
+    for (const el of both) el.style.setProperty("--size", size / 100);
+    if (!both.some(tooTall)) break;
+  }
+  for (const el of both) {
+    const see = el.querySelector(".see");
+    while (see?.children.length > 3 && tooTall(el)) see.lastChild.remove();
+    while (el.children.length > 1 && (tooTall(el) || el.lastChild.tagName === "H2")) el.lastChild.remove();
+    el.style.visibility = tooTall(el) ? "hidden" : "";
+  }
+  if (both[1].getBoundingClientRect().left < both[0].getBoundingClientRect().right) both[1].style.visibility = "hidden"; // no room for both
+}
 function drawPanels(t) {
   const fmt = o => when(t, o);
   const alt = sun ? sun.pos[1] / RAD : 0, phase = !sun ? "" : alt > 0 ? "Day" : alt > -18 ? "Twilight" : "Night";
@@ -309,8 +330,6 @@ function drawPanels(t) {
     + (moon ? line(tr("Moon"), tr(moon.pos[1] > 0 ? "{0}% lit, up" : "{0}% lit, below horizon", Math.round(moon.lit * 100))) : "")
     + (PLACE.auto && !located && missed ? line(tr("Your location"), tr("not found, using this place")) : "") + weatherRows(t) + `<h2>${esc(tr(overcast() ? "Behind the clouds, with at least" : "Visible now, with at least"))}</h2><div class="see">${visibleRows(alt)}</div><h2>${esc(tr("Above you now"))}</h2>` + line(tr("Satellites"), sats.filter(s => s.a?.pos[1] > 0).length, COLOR.sat)
     + line(tr("Deep-space missions"), up("mission"), COLOR.mission) + line(tr("Close asteroids"), up("asteroid"), COLOR.asteroid);
-  const see = $("left").querySelector(".see"); // on short screens, drop the last rows of the list
-  while ($("left").scrollHeight > $("left").clientHeight && see.children.length > 3) see.lastChild.remove();
   const near = (SKY.asteroids?.data ?? []).filter(a => a.t > t).sort((a, b) => a.t - b.t).slice(0, 5);
   const talk = Object.values(Object.fromEntries(antennas.map(c => [c.craft, c]))).slice(0, 7);
   $("left").className = overcast() ? "overcast" : "";
@@ -318,7 +337,16 @@ function drawPanels(t) {
       tr("{0}, {1}× Moon", when(a.t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
         (a.au * 389.17).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })))).join("") : "")
     + (talk.length ? `<h2>${esc(tr("Talking to NASA's antennas"))}</h2>` + talk.map(c => line(CRAFT[c.craft] ?? c.craft, c.station)).join("") : "");
-  panels = ["left", "right"].map(id => $(id).getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]);
+  fitPanels();
+  panels = ["left", "right"].filter(id => !$(id).style.visibility).map(id => $(id).getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]);
+  const apart = $(params.get("apart")); // on Ubuntu, wallpaper.py draws this panel, at a different place on each screen
+  if (apart) {
+    const box = apart.getBoundingClientRect(), room = +params.get(apart.id);
+    apart.style.opacity = 0;
+    for (const p of panels) if (p[0] === box.left) apart.id === "left" ? p[0] -= room : p[2] += room; // names stay clear of both places
+    window.webkit?.messageHandlers?.panel?.postMessage(JSON.stringify({ x: box.left, y: box.top, w: box.width, h: box.height,
+      html: `<style>${document.querySelector("style").textContent} html, body { background: none; } aside { inset: 0 auto auto 0 !important; transform-origin: left top !important; opacity: 1 !important; }</style>${apart.outerHTML}` }));
+  }
 }
 
 // ---- pages about each object (browser version) ------------------------------
@@ -350,7 +378,7 @@ if (PLACE.links) {
 function resize() {
   const k = devicePixelRatio; W = innerWidth; H = innerHeight;
   for (const g of [back, front]) { g.canvas.width = W * k; g.canvas.height = H * k; g.setTransform(k, 0, 0, k, 0, 0); }
-  CX = W / 2; CY = H / 2 + 14; R = max(1, min(W, H) / 2 - 50); lastBack = 0;
+  CX = W / 2; CY = H / 2 + 14; R = max(1, min(W, H) / 2 - 50); lastBack = 0; $("left").innerHTML = "";
 }
 let lastBack = 0, lastSecond = 0, shown = true;
 function tick() {
@@ -451,6 +479,8 @@ async function loadAntennas() { // NASA's Deep Space Network, live
 }
 
 addEventListener("resize", resize);
+for (const side of ["left", "right"]) document.documentElement.style.setProperty("--dock-" + side, (+params.get(side) || 0) + "px"); // space the Ubuntu dock takes
+if (+params.get("bottom")) PLACE.panelBottom = +params.get("bottom") + 20;
 setPlace(Object.fromEntries(["name", "lat", "lon", "faintest", "auto", "weather", "lang"].map(k => [k, params.get(k)])));
 resize(); tick(); setInterval(tick, 1000 / FPS);
 loadData();
