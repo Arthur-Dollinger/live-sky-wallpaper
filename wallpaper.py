@@ -2,7 +2,7 @@
 import os, threading, time
 from pathlib import Path
 os.environ["GDK_BACKEND"] = "x11"
-import gi
+import cairo, gi
 gi.require_version("Gdk", "3.0"); gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
 import fetch
@@ -58,23 +58,49 @@ def reload(view):
     return False
 
 
+def sky_page(first):
+    # Pages share one browser engine.
+    view = WebKit2.WebView(related_view=first, user_content_manager=content) if first else WebKit2.WebView(user_content_manager=content)
+    view.set_background_color(Gdk.RGBA(0.016, 0.024, 0.05, 1))
+    view.connect("context-menu", lambda *_: True)
+    view.connect("decide-policy", only_the_sky)
+    view.connect("permission-request", permission)
+    view.drag_dest_unset()
+    view.connect("web-process-terminated", crashed)
+    view.load_uri(PAGE)
+    return view
+
+
+def copy_of(view, scale):
+    # Shows the picture another screen has already drawn.
+    def paint(_area, cr):
+        cr.scale(scale, scale)
+        Gdk.cairo_set_source_window(cr, view.get_window(), 0, 0)
+        cr.get_source().set_filter(cairo.FILTER_BILINEAR)  # the default filter is slow
+        cr.paint()
+    area = Gtk.DrawingArea()
+    area.connect("draw", paint)
+    view.connect_after("draw", lambda *_: GLib.idle_add(area.queue_draw) and False)
+    return area
+
+
 def build(*_):
     while windows:
         windows.pop().destroy()
     display = Gdk.Display.get_default()
-    for i in range(display.get_n_monitors()):
-        area = display.get_monitor(i).get_geometry()
+    areas = [display.get_monitor(i).get_geometry() for i in range(display.get_n_monitors())]
+    pages = []  # largest first, so copies are only ever shrunk
+    for area in sorted(areas, key=lambda a: -a.width * a.height):
         win = Gtk.Window(title="Live Sky", type_hint=Gdk.WindowTypeHint.DESKTOP, decorated=False,
                          skip_taskbar_hint=True, skip_pager_hint=True, accept_focus=False)
-        view = WebKit2.WebView(user_content_manager=content)
-        view.set_background_color(Gdk.RGBA(0.016, 0.024, 0.05, 1))
-        view.connect("context-menu", lambda *_: True)
-        view.connect("decide-policy", only_the_sky)
-        view.connect("permission-request", permission)
-        view.drag_dest_unset()
-        view.connect("web-process-terminated", crashed)
-        view.load_uri(PAGE)
-        win.add(view)
+        # A screen of the same shape shows a copy, unless the text would get too small.
+        scale, view = next(((area.width / a.width, v) for a, v in pages
+                            if abs(a.width * area.height / a.height - area.width) < 2 and area.width >= 0.75 * a.width), (1, None))
+        if view:
+            win.add(copy_of(view, scale))
+        else:
+            pages.append((area, sky_page(pages and pages[0][1])))
+            win.add(pages[-1][1])
         win.set_default_size(area.width, area.height)
         win.move(area.x, area.y)
         win.stick()

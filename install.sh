@@ -5,9 +5,9 @@ cd "$(dirname "$0")"
 APP="$HOME/.local/share/live-sky"
 EXT="$HOME/.local/share/gnome-shell/extensions/live-sky@local"
 
-if ! /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1"); from gi.repository import Gtk, WebKit2' 2>/dev/null; then
+if ! /usr/bin/python3 -c 'import gi; gi.require_foreign("cairo"); gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1"); from gi.repository import Gtk, WebKit2' 2>/dev/null; then
   echo "Missing packages. Install them, then run this again:"
-  echo "  sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
+  echo "  sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
   exit 1
 fi
 

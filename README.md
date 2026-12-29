@@ -114,7 +114,7 @@ Tested on Ubuntu 26.04 with GNOME 50 on Wayland. Other GNOME versions and deskto
 1. Install what it needs:
 
    ```bash
-   sudo apt install git python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+   sudo apt install git python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1
    ```
 
 2. Download and install Live Sky:
@@ -142,6 +142,31 @@ A small GNOME extension is included because GNOME has no built-in support for li
 ### Finding your latitude and longitude
 
 In Google Maps, right-click your place: the first number is the latitude and the second is the longitude.
+
+## Several screens
+
+Drawing the sky is nearly all of the work, about 99% of it in one test. So on Ubuntu and in the Mac app, screens with the same shape (aspect ratio) share one drawing: the largest screen draws the sky, and the others show a copy of its picture, resized if needed. A screen with a different shape needs its own drawing, because the layout and the amount of visible sky change. So does a screen less than 75% as wide as the largest one of its shape, to keep the text readable.
+
+What each extra 1920×1080 screen adds:
+
+| | Before | Same shape | Different shape |
+|---|---|---|---|
+| **Ubuntu**, memory | 105 MB | 5 MB | 35 MB |
+| **Ubuntu**, processor (share of one core) | 9% | 1% | 7% |
+| **Mac app**, memory | 85 MB | about the same | same as before |
+| **Mac app**, processor (share of one core) | 31% | 9 to 20% | same as before |
+
+Projected totals on Ubuntu, where one screen uses about 170 MB and 10% of a core:
+
+| Screens | Before | All the same shape | All different shapes |
+|---|---|---|---|
+| 2 | 275 MB, 19% | 175 MB, 11% | 205 MB, 17% |
+| 3 | 380 MB, 28% | 180 MB, 12% | 240 MB, 24% |
+| 4 | 485 MB, 37% | 185 MB, 13% | 275 MB, 31% |
+
+On Ubuntu, up to three screens of the same shape and two of different shapes were measured, on simulated screens; the rest is calculated from those. The Mac was a test machine without a graphics card, so a real Mac should use less processor time. Your numbers will differ.
+
+**On Windows**, Lively starts a separate copy of the wallpaper for every screen, and a wallpaper cannot change that. If you want Live Sky on all of them, choose **Duplicate** in Lively's screen layout. The screens then share one browser, whatever their shapes: in a test on Windows Server, each extra screen added about 110 MB instead of 155 MB. The processor work stays about the same.
 
 ## Languages
 
